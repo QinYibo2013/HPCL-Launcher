@@ -399,6 +399,10 @@ public final class LauncherHelper {
         LibraryAnalyzer analyzer = LibraryAnalyzer.analyze(version, repository.getGameVersion(version).orElse(null));
         GameVersionNumber gameVersion = GameVersionNumber.asGameVersion(analyzer.getVersion(LibraryAnalyzer.LibraryType.MINECRAFT));
 
+        String instancePolicy = System.getenv("HPCL_INSTANCE_JAVA");
+        if (instancePolicy != null && List.of("ask", "local", "bundled").contains(instancePolicy))
+            return InstanceJava.select(instancePolicy, gameVersion, version).withStage("launch.state.java");
+
         Task<JavaRuntime> getJavaTask = Task.supplyAsync(() -> {
             try {
                 return setting.getJava(gameVersion, version);
