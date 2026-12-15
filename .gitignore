@@ -74,3 +74,5 @@ language-subtag-registry
 !/.gemini/config.yaml
 .codex
 /.gradle-*/
+
+!HMCL/src/main/resources/assets/instance-bootstrap.exe
