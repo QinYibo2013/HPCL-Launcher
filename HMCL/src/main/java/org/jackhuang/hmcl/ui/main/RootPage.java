@@ -251,7 +251,7 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
             avatar.getStyleClass().add("hpcl-account-avatar");
             avatar.setCursor(javafx.scene.Cursor.HAND);
             Runnable showAccountSwitcher = () ->
-                    org.jackhuang.hmcl.ui.pcl.PCLAccountSwitcher.show(avatar);
+                    org.jackhuang.hmcl.ui.pcl.PCLAccountSwitcher.show(avatar.getParent());
             FXUtils.onClicked(avatar, showAccountSwitcher);
 
             // PCL `RadioLoginType0/5`: the chips switch the login method. Here
@@ -311,6 +311,7 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
             JFXButton loginButton = new JFXButton(i18n("account.create"));
             loginButton.getStyleClass().add("hpcl-account-login");
             loginButton.setMaxWidth(Double.MAX_VALUE);
+            loginButton.accessibleHelpProperty().bind(accountName.textProperty());
             loginButton.setOnAction(e -> {
                 if (Accounts.getAccounts().isEmpty()) {
                     Controllers.dialog(new org.jackhuang.hmcl.ui.account.CreateAccountPane(
