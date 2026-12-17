@@ -22,48 +22,44 @@ final class InstanceOverrides {
     private InstanceOverrides() {}
 
     /// Keeps existing public dependency links only for files whose current bytes still match the manifest.
-    static void includePublicDownloads(Path pack, Path versionRoot, Path game) throws IOException {
-        Path original = versionRoot.resolve("modrinth.index.json");
-        if (!Files.isRegularFile(original, LinkOption.NOFOLLOW_LINKS)) return;
+    private static void includePublicDownloads(FileSystem archive, Path original, Path game) throws IOException {
         if (Files.size(original) > 16L << 20) throw new IOException("整合包清单过大");
         ModrinthManifest installed;
         try (var in = Files.newInputStream(original)) {
             installed = JsonUtils.fromNonNullJsonFully(in, ModrinthManifest.class);
         }
-        try (var archive = FileSystems.newFileSystem(pack)) {
-            Path index = archive.getPath("/modrinth.index.json");
-            ModrinthManifest generated;
-            try (var in = Files.newInputStream(index)) {
-                generated = JsonUtils.fromNonNullJsonFully(in, ModrinthManifest.class);
-            }
-            Map<String,ModrinthManifest.File> downloads = new LinkedHashMap<>();
-            for (var file : generated.getFiles()) downloads.put(file.getPath(), file);
-            for (var file : installed.getFiles()) {
-                String relative = file.getPath();
-                if (!relative.matches("(mods/[^/]+[.]jar|(resourcepacks|shaderpacks)/[^/]+[.]zip)")
-                        || relative.chars().anyMatch(c -> c < 32 || "<>:\"\\|?*".indexOf(c) >= 0)) continue;
-                Path local = game.resolve(relative);
-                if (!Files.isDirectory(local.getParent(), LinkOption.NOFOLLOW_LINKS)
-                        || !Files.isRegularFile(local, LinkOption.NOFOLLOW_LINKS)
-                        || Files.size(local) != file.getFileSize()) continue;
-                String hash = file.getHashes().get("sha512");
-                if (hash == null || !hash.matches("(?i)[a-f0-9]{128}")
-                        || !hash.equalsIgnoreCase(DigestUtils.digestToString("SHA-512", local))) continue;
-                List<String> urls = file.getDownloads().stream().filter(InstanceOverrides::publicDownload).toList();
-                if (urls.isEmpty()) continue;
-                Map<String,String> env = new HashMap<>();
-                if (file.getEnv() != null) file.getEnv().forEach((side, value) -> {
-                    if (Set.of("client", "server").contains(side)
-                            && Set.of("required", "optional", "unsupported").contains(value)) env.put(side, value);
-                });
-                downloads.put(relative, new ModrinthManifest.File(relative, Map.of("sha512", hash),
-                        env, urls, file.getFileSize()));
-                Files.deleteIfExists(archive.getPath("/client-overrides").resolve(relative));
-            }
-            var result = new ModrinthManifest("minecraft", 1, generated.getVersionId(), generated.getName(), "",
-                    List.copyOf(downloads.values()), generated.getDependencies());
-            Files.writeString(index, JsonUtils.GSON.toJson(result));
+        Path index = archive.getPath("/modrinth.index.json");
+        ModrinthManifest generated;
+        try (var in = Files.newInputStream(index)) {
+            generated = JsonUtils.fromNonNullJsonFully(in, ModrinthManifest.class);
         }
+        Map<String,ModrinthManifest.File> downloads = new LinkedHashMap<>();
+        for (var file : generated.getFiles()) downloads.put(file.getPath(), file);
+        for (var file : installed.getFiles()) {
+            String relative = file.getPath();
+            if (!relative.matches("(mods/[^/]+[.]jar|(resourcepacks|shaderpacks)/[^/]+[.]zip)")
+                    || relative.chars().anyMatch(c -> c < 32 || "<>:\"\\|?*".indexOf(c) >= 0)) continue;
+            Path local = game.resolve(relative);
+            if (!Files.isDirectory(local.getParent(), LinkOption.NOFOLLOW_LINKS)
+                    || !Files.isRegularFile(local, LinkOption.NOFOLLOW_LINKS)
+                    || Files.size(local) != file.getFileSize()) continue;
+            List<String> urls = file.getDownloads().stream().filter(InstanceOverrides::publicDownload).toList();
+            if (urls.isEmpty()) continue;
+            String hash = file.getHashes().get("sha512");
+            if (hash == null || !hash.matches("(?i)[a-f0-9]{128}")
+                    || !hash.equalsIgnoreCase(DigestUtils.digestToString("SHA-512", local))) continue;
+            Map<String,String> env = new HashMap<>();
+            if (file.getEnv() != null) file.getEnv().forEach((side, value) -> {
+                if (Set.of("client", "server").contains(side)
+                        && Set.of("required", "optional", "unsupported").contains(value)) env.put(side, value);
+            });
+            downloads.put(relative, new ModrinthManifest.File(relative, Map.of("sha512", hash),
+                    env, urls, file.getFileSize()));
+            Files.deleteIfExists(archive.getPath("/client-overrides").resolve(relative));
+        }
+        var result = new ModrinthManifest("minecraft", 1, generated.getVersionId(), generated.getName(), "",
+                List.copyOf(downloads.values()), generated.getDependencies());
+        Files.writeString(index, JsonUtils.GSON.toJson(result));
     }
 
     /// Excludes private endpoints, credentials, signed query strings and unsupported CDN domains.
@@ -80,8 +76,13 @@ final class InstanceOverrides {
     }
 
     /// Adds overrides to the temporary pack without modifying game files.
-    static void add(Path pack, Path game, boolean settings, @Nullable Path world) throws IOException {
+    static void add(Path pack, Path versionRoot, Path game, boolean settings, @Nullable Path world) throws IOException {
+        Path index = versionRoot.resolve("modrinth.index.json");
+        boolean hasIndex = Files.isRegularFile(index, LinkOption.NOFOLLOW_LINKS);
+        if (!hasIndex && !settings && world == null) return;
         try (var archive = FileSystems.newFileSystem(pack)) {
+            if (hasIndex) includePublicDownloads(archive, index, game);
+            if (!settings && world == null) return;
             Path overrides = Files.createDirectories(archive.getPath("/client-overrides"));
             if (settings) writeOptions(game.resolve("options.txt"), overrides.resolve("options.txt"));
             if (world != null) writeWorld(game.resolve("saves"), world, overrides);

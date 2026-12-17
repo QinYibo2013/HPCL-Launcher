@@ -1,6 +1,12 @@
 package org.jackhuang.hmcl.ui.export;
 
-import javafx.scene.control.*;
+import com.jfoenix.controls.*;
+import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import org.jackhuang.hmcl.ui.construct.DialogPane;
+import org.jackhuang.hmcl.ui.construct.MessageDialogPane.MessageType;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.stage.DirectoryChooser;
@@ -29,65 +35,21 @@ public final class InstanceExecutable {
     public static void show(HMCLGameRepository repository, String version) {
         @Nullable Path launcher = JarUtils.thisJarPath();
         if (launcher == null) {
-            new Alert(Alert.AlertType.WARNING, "请从构建好的 HPCL 启动器打开此向导。").showAndWait();
+            Controllers.dialog("请从构建好的 HPCL 启动器打开此向导。", "打包为单个文件", MessageType.WARNING);
             return;
         }
-        CheckBox mods = new CheckBox("模组（mods）");
-        CheckBox packs = new CheckBox("资源包（resourcepacks）");
-        CheckBox shaders = new CheckBox("光影（shaderpacks）");
-        CheckBox permission = new CheckBox("我确认所选内容可以再分发，且不含私人数据");
-        CheckBox settings = new CheckBox("显示与声音设置（仅已知的数值和开关）");
-        CheckBox save = new CheckBox("一个已检查可公开的存档（地形可含告示牌或书中文字）");
-        CheckBox bundle = new CheckBox("内置可再分发的 Windows Java（原版便携发行目录）");
-        ChoiceBox<String> policy = new ChoiceBox<>();
+        JFXCheckBox mods = new JFXCheckBox("模组（mods）");
+        JFXCheckBox packs = new JFXCheckBox("资源包（resourcepacks）");
+        JFXCheckBox shaders = new JFXCheckBox("光影（shaderpacks）");
+        JFXCheckBox permission = new JFXCheckBox("我确认所选内容可以再分发，且不含私人数据");
+        JFXCheckBox settings = new JFXCheckBox("显示与声音设置（仅已知的数值和开关）");
+        JFXCheckBox save = new JFXCheckBox("一个已检查可公开的存档（地形可含告示牌或书中文字）");
+        JFXCheckBox bundle = new JFXCheckBox("内置可再分发的 Windows Java（原版便携发行目录）");
+        JFXComboBox<String> policy = new JFXComboBox<>();
         policy.getItems().setAll("优先包内 Java", "每次询问", "优先本机 Java");
         policy.getSelectionModel().selectFirst();
-        Dialog<ButtonType> options = new Dialog<>();
-        options.initOwner(Controllers.getStage());
-        options.setTitle("打包为单个文件");
-        options.setHeaderText(version + " · Windows x64");
-        options.getDialogPane().setContent(new VBox(10,
-                new Label("默认导出版本、加载器和可验证的整合包下载清单。"),
-                mods, packs, shaders, settings, save, bundle, permission, new Label("游戏 Java 启动策略"), policy));
-        options.getDialogPane().getButtonTypes().setAll(ButtonType.NEXT, ButtonType.CANCEL);
-        options.getDialogPane().lookupButton(ButtonType.NEXT).disableProperty().bind(
-                mods.selectedProperty().or(packs.selectedProperty()).or(shaders.selectedProperty()).or(bundle.selectedProperty()).or(save.selectedProperty())
-                        .and(permission.selectedProperty().not()));
-        if (options.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.NEXT) return;
-        Map<String,String> categories = new LinkedHashMap<>();
-        if (mods.isSelected()) categories.put("mods", ".jar");
-        if (packs.isSelected()) categories.put("resourcepacks", ".zip");
-        if (shaders.isSelected()) categories.put("shaderpacks", ".zip");
-        @Nullable Path runtime;
-        if (bundle.isSelected()) {
-            DirectoryChooser picker = new DirectoryChooser();
-            picker.setTitle("选择包含 bin/java.exe 和 release 的原版 Java 目录");
-            @Nullable File folder = picker.showDialog(Controllers.getStage());
-            if (folder == null) return;
-            runtime = folder.toPath();
-        } else {
-            runtime = null;
-        }
-        @Nullable Path world;
-        if (save.isSelected()) {
-            DirectoryChooser picker = new DirectoryChooser();
-            File saves = repository.getRunDirectory(version).resolve("saves").toFile();
-            if (!saves.isDirectory()) {
-                new Alert(Alert.AlertType.WARNING, "当前实例没有 saves 目录").showAndWait();
-                return;
-            }
-            picker.setInitialDirectory(saves);
-            picker.setTitle("选择当前实例中确认可公开的单个存档");
-            @Nullable File selected = picker.showDialog(Controllers.getStage());
-            if (selected == null) return;
-            world = selected.toPath();
-        } else {
-            world = null;
-        }
-        boolean includeSettings = settings.isSelected();
-        String strategy = List.of("bundled", "ask", "local").get(policy.getSelectionModel().getSelectedIndex());
-        TextField location = new TextField(Path.of(System.getProperty("user.home"), version + ".exe").toString());
-        Button browse = new Button("浏览…");
+        JFXTextField location = new JFXTextField(Path.of(System.getProperty("user.home"), version + ".exe").toString());
+        JFXButton browse = new JFXButton("浏览…");
         browse.setOnAction(event -> {
             FileChooser chooser = new FileChooser();
             chooser.setTitle("保存实例 EXE");
@@ -96,30 +58,80 @@ public final class InstanceExecutable {
             @Nullable File chosen = chooser.showSaveDialog(Controllers.getStage());
             if (chosen != null) location.setText(chosen.getAbsolutePath());
         });
-        Dialog<ButtonType> destination = new Dialog<>();
-        destination.initOwner(Controllers.getStage());
-        destination.setTitle("保存实例 EXE");
-        destination.setHeaderText("输出位置");
-        location.setPrefColumnCount(40);
-        destination.getDialogPane().setContent(new VBox(8, location, browse,
-                new Label("请选择新的文件名。生成后会显示实际大小。")));
-        destination.getDialogPane().getButtonTypes().setAll(ButtonType.OK, ButtonType.CANCEL);
-        if (destination.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) return;
-        Path output;
-        try {
-            output = Path.of(location.getText()).toAbsolutePath();
-            if (!output.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".exe"))
-                throw new IllegalArgumentException("文件名应以 .exe 结尾");
-        } catch (RuntimeException error) {
-            new Alert(Alert.AlertType.WARNING, error.toString()).showAndWait();
-            return;
-        }
+        HBox pathRow = new HBox(8, location, browse);
+        HBox.setHgrow(location, Priority.ALWAYS);
+        VBox body = new VBox(8, new Label(version + " · Windows x64"), new Label("默认使用整合包下载清单"),
+                mods, packs, shaders, settings, save, bundle, permission, new Label("游戏 Java 启动策略"), policy,
+                new Label("输出位置"), pathRow);
+        ScrollPane scroll = new ScrollPane(body);
+        scroll.setFitToWidth(true);
+        scroll.setPrefViewportHeight(Math.min(390, Controllers.getStage().getHeight() * 0.52));
+        DialogPane pane = new DialogPane() {
+            @Override
+            protected void onAccept() {
+                Map<String,String> categories = new LinkedHashMap<>();
+                if (mods.isSelected()) categories.put("mods", ".jar");
+                if (packs.isSelected()) categories.put("resourcepacks", ".zip");
+                if (shaders.isSelected()) categories.put("shaderpacks", ".zip");
+                @Nullable Path runtime;
+                if (bundle.isSelected()) {
+                    DirectoryChooser picker = new DirectoryChooser();
+                    picker.setTitle("选择包含 bin/java.exe 和 release 的原版 Java 目录");
+                    @Nullable File folder = picker.showDialog(Controllers.getStage());
+                    if (folder == null) return;
+                    runtime = folder.toPath();
+                } else {
+                    runtime = null;
+                }
+                @Nullable Path world;
+                if (save.isSelected()) {
+                    DirectoryChooser picker = new DirectoryChooser();
+                    File saves = repository.getRunDirectory(version).resolve("saves").toFile();
+                    if (!saves.isDirectory()) {
+                        onFailure("当前实例没有 saves 目录");
+                        return;
+                    }
+                    picker.setInitialDirectory(saves);
+                    picker.setTitle("选择当前实例中确认可公开的单个存档");
+                    @Nullable File selected = picker.showDialog(Controllers.getStage());
+                    if (selected == null) return;
+                    world = selected.toPath();
+                } else {
+                    world = null;
+                }
+                boolean includeSettings = settings.isSelected();
+                String strategy = List.of("bundled", "ask", "local").get(policy.getSelectionModel().getSelectedIndex());
+                Path output;
+                try {
+                    output = Path.of(location.getText()).toAbsolutePath();
+                    if (!output.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".exe"))
+                        throw new IllegalArgumentException("文件名应以 .exe 结尾");
+                } catch (RuntimeException error) {
+                    onFailure(error.getMessage());
+                    return;
+                }
+                super.onAccept();
+                startExport(repository, version, launcher, categories, runtime, strategy, includeSettings, world, output);
+            }
+        };
+        pane.setTitle("打包为单个文件");
+        pane.setBody(scroll);
+        pane.validProperty().bind(permission.selectedProperty().or(mods.selectedProperty().or(packs.selectedProperty())
+                .or(shaders.selectedProperty()).or(bundle.selectedProperty()).or(save.selectedProperty()).not())
+                .and(location.textProperty().isNotEmpty()));
+        Controllers.dialog(pane);
+    }
+
+    /// Uses the same task progress and message surfaces as other version management operations.
+    private static void startExport(HMCLGameRepository repository, String version, Path launcher,
+                                    Map<String,String> categories, @Nullable Path runtime, String strategy,
+                                    boolean includeSettings, @Nullable Path world, Path output) {
         Controllers.taskDialog(Task.runAsync(() -> export(repository, version, launcher, categories, runtime, strategy, includeSettings, world, output))
                 .whenComplete(org.jackhuang.hmcl.task.Schedulers.javafx(), error -> {
                     if (error == null) {
-                        new Alert(Alert.AlertType.INFORMATION, output + "\n" + output.toFile().length() + " B").show();
+                        Controllers.dialog(output + "\n" + output.toFile().length() + " B", "实例导出完成", MessageType.SUCCESS);
                     } else {
-                        new Alert(Alert.AlertType.ERROR, error.toString()).show();
+                        Controllers.dialog(error.toString(), "实例导出失败", MessageType.ERROR);
                     }
                 }), "打包为单个文件", TaskCancellationAction.NO_CANCEL);
     }
@@ -156,9 +168,7 @@ public final class InstanceExecutable {
         Path pack = Files.createTempFile("hpcl-instance-", ".mrpack");
         try {
             new ModrinthModpackExportTask(repository, version, info, pack).execute();
-            InstanceOverrides.includePublicDownloads(pack, repository.getVersionRoot(version), root);
-            if (includeSettings || world != null)
-                InstanceOverrides.add(pack, root, includeSettings, world);
+            InstanceOverrides.add(pack, repository.getVersionRoot(version), root, includeSettings, world);
             Path temporary = Files.createTempFile(output.getParent(), ".hpcl-", ".tmp");
             try {
                 write(launcher, pack, runtime, strategy, temporary);
@@ -168,8 +178,16 @@ public final class InstanceExecutable {
                     throw conflict;
                 } catch (UnsupportedOperationException | FileSystemException unsupported) {
                     // FAT and some network drives do not support hard links.
-                    try (var dest = Files.newOutputStream(output, StandardOpenOption.CREATE_NEW)) {
-                        Files.copy(temporary, dest);
+                    var created = Files.newOutputStream(output, StandardOpenOption.CREATE_NEW);
+                    try (created) {
+                        Files.copy(temporary, created);
+                    } catch (IOException failure) {
+                        try {
+                            Files.deleteIfExists(output);
+                        } catch (IOException cleanup) {
+                            failure.addSuppressed(cleanup);
+                        }
+                        throw failure;
                     }
                 }
             } finally {
@@ -185,6 +203,7 @@ public final class InstanceExecutable {
         try (var raw = new BufferedOutputStream(Files.newOutputStream(output))) {
             copyResource("/assets/instance-bootstrap.exe", raw);
             try (var zip = new ZipOutputStream(raw); var input = new BufferedInputStream(Files.newInputStream(launcher))) {
+                zip.setLevel(Deflater.BEST_SPEED);
                 zip.putNextEntry(new ZipEntry("HPCL.exe"));
                 input.mark(2);
                 boolean nativeExe = input.read() == 'M' && input.read() == 'Z';

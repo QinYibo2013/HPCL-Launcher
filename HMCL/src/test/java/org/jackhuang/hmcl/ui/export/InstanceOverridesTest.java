@@ -30,13 +30,28 @@ class InstanceOverridesTest {
             NBTCodec.of().writeTag(out, new CompoundTag().addTag("Data", new CompoundTag()
                     .addString("LevelName", "PRIVATE").addTag("Player", new CompoundTag()).addInt("SpawnY", 64)));
         }
+        Path mod = Files.createDirectories(game.resolve("mods")).resolve("demo.jar");
+        Files.writeString(mod, "fixture");
+        String hash = org.jackhuang.hmcl.util.DigestUtils.digestToString("SHA-512", mod);
+        String manifest = """
+                {"game":"minecraft","formatVersion":1,"versionId":"1","name":"fixture",
+                 "dependencies":{"minecraft":"1.21.1"},"files":[%s]}
+                """;
+        String entry = """
+                {"path":"mods/demo.jar","fileSize":7,"hashes":{"sha512":"%s"},
+                 "downloads":["https://cdn.modrinth.com/data/fixture/demo.jar"]}
+                """.formatted(hash);
+        Files.writeString(game.resolve("modrinth.index.json"), manifest.formatted(entry));
         Path pack = game.resolve("pack.mrpack");
         try (var zip = FileSystems.newFileSystem(pack, Map.of("create", "true"))) {
-            Files.createDirectory(zip.getPath("/client-overrides"));
+            Files.writeString(zip.getPath("/modrinth.index.json"), manifest.formatted(""));
+            Files.copy(mod, Files.createDirectories(zip.getPath("/client-overrides/mods")).resolve("demo.jar"));
         }
-        InstanceOverrides.add(pack, game, true, source);
+        InstanceOverrides.add(pack, game, game, true, source);
         try (var zip = FileSystems.newFileSystem(pack)) {
             Path root = zip.getPath("/client-overrides");
+            assertFalse(Files.exists(root.resolve("mods/demo.jar")));
+            assertTrue(Files.readString(zip.getPath("/modrinth.index.json")).contains(hash));
             assertEquals("guiScale:3", Files.readString(root.resolve("options.txt")).strip());
             Path world = root.resolve("saves/Exported World");
             assertEquals("TERRAIN", Files.readString(world.resolve("region/r.0.-1.mca")));

@@ -22,9 +22,6 @@ import com.jfoenix.controls.JFXPopup;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
-import javafx.scene.control.RadioButton;
-import javafx.scene.control.ToggleGroup;
-import javafx.scene.control.Tooltip;
 import org.jackhuang.hmcl.game.TexturesLoader;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -245,13 +242,13 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
             // (PanLogin / PanType), so the avatar, name and switch button open
             // an inline PCL account switcher instead of navigating away to
             // HMCL's separate account manager.
-            javafx.scene.canvas.Canvas avatarCanvas = new javafx.scene.canvas.Canvas(40, 40);
+            javafx.scene.canvas.Canvas avatarCanvas = new javafx.scene.canvas.Canvas(64, 64);
             TexturesLoader.drawAvatar(avatarCanvas, TexturesLoader.getDefaultSkinImage());
             StackPane avatar = new StackPane(avatarCanvas);
             avatar.getStyleClass().add("hpcl-account-avatar");
             avatar.setCursor(javafx.scene.Cursor.HAND);
             Runnable showAccountSwitcher = () ->
-                    org.jackhuang.hmcl.ui.pcl.PCLAccountSwitcher.show(avatar.getParent());
+                    org.jackhuang.hmcl.ui.pcl.PCLAccountSwitcher.show(avatar);
             FXUtils.onClicked(avatar, showAccountSwitcher);
 
             // PCL `RadioLoginType0/5`: the chips switch the login method. Here
@@ -276,33 +273,18 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
                 Controllers.dialog(new org.jackhuang.hmcl.ui.account.CreateAccountPane(Accounts.FACTORY_OFFLINE));
             };
 
-            RadioButton original = new RadioButton(i18n("hpcl.account.original"));
-            RadioButton offline = new RadioButton(i18n("hpcl.account.offline"));
-            ToggleGroup methods = new ToggleGroup();
-            original.setToggleGroup(methods);
-            offline.setToggleGroup(methods);
-            Runnable reflectAccount = () -> {
-                var selected = Accounts.getSelectedAccount();
-                methods.selectToggle(selected == null ? null :
-                        selected instanceof org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount ? original : offline);
-            };
-            original.setOnAction(event -> {
-                reflectAccount.run();
-                selectOriginal.run();
-            });
-            offline.setOnAction(event -> {
-                reflectAccount.run();
-                selectOffline.run();
-            });
-            HBox typeRow = new HBox(16, original, offline);
+            boolean isMicrosoft = Accounts.getSelectedAccount()
+                    instanceof org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount;
+            HBox originalBadge = PCLTheme.createTypeBadge(
+                    i18n("hpcl.account.original"), null, isMicrosoft, selectOriginal);
+            HBox offlineBadge = PCLTheme.createTypeBadge(
+                    i18n("hpcl.account.offline"), null, !isMicrosoft, selectOffline);
+            HBox typeRow = new HBox(10);
             typeRow.setAlignment(Pos.CENTER);
+            typeRow.getChildren().setAll(originalBadge, offlineBadge);
 
             Label accountName = new Label();
             accountName.getStyleClass().add("hpcl-account-name");
-            accountName.setMinWidth(0);
-            Tooltip fullName = new Tooltip();
-            fullName.textProperty().bind(accountName.textProperty());
-            accountName.setTooltip(fullName);
             accountName.setCursor(javafx.scene.Cursor.HAND);
             FXUtils.onClicked(accountName, showAccountSwitcher);
             Label accountType = new Label();
@@ -311,7 +293,6 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
             JFXButton loginButton = new JFXButton(i18n("account.create"));
             loginButton.getStyleClass().add("hpcl-account-login");
             loginButton.setMaxWidth(Double.MAX_VALUE);
-            loginButton.accessibleHelpProperty().bind(accountName.textProperty());
             loginButton.setOnAction(e -> {
                 if (Accounts.getAccounts().isEmpty()) {
                     Controllers.dialog(new org.jackhuang.hmcl.ui.account.CreateAccountPane(
@@ -324,7 +305,8 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
             FXUtils.onChangeAndOperate(Accounts.selectedAccountProperty(), account -> {
                 boolean ms = account instanceof org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount;
                 // PCL `RadioLoginType_Change`: chips follow the active account.
-                reflectAccount.run();
+                PCLTheme.setTypeBadgeActive(originalBadge, ms);
+                PCLTheme.setTypeBadgeActive(offlineBadge, !ms);
                 if (account == null) {
                     accountName.setText(i18n("account.missing"));
                     accountType.setText(i18n("account.missing.add"));
@@ -342,13 +324,7 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
                 }
             });
 
-            VBox accountLabels = new VBox(2, accountName, accountType);
-            accountLabels.setMinWidth(0);
-            accountLabels.setAlignment(Pos.CENTER_LEFT);
-            HBox.setHgrow(accountLabels, Priority.ALWAYS);
-            HBox identity = new HBox(12, avatar, accountLabels);
-            identity.setAlignment(Pos.CENTER_LEFT);
-            VBox accountBox = new VBox(10, identity, loginButton);
+            VBox accountBox = new VBox(9, avatar, accountName, accountType, loginButton);
             accountBox.setAlignment(Pos.CENTER);
             accountBox.getStyleClass().add("hpcl-account-box");
 

@@ -658,13 +658,13 @@
     -fx-background-radius: 6;
     -fx-opacity: 1;
     -fx-cursor: hand;
-    -fx-effect: null;
+    -fx-effect: dropshadow(gaussian, rgba(11, 91, 203, 0.34), 10, 0.22, 0, 3);
 }
 
 .launch-pane > .jfx-button.launch-button,
 .jfx-button.hpcl-launch-button {
     -fx-max-width: 10000;
-    -fx-background-color: -hpcl-c2;
+    -fx-background-color: -hpcl-button-gradient;
     /* PCL2 BtnLaunch is one 54px button with all four corners rounded;
        HMCL's split arrow button is no longer rendered. */
     -fx-background-radius: 6;
@@ -674,7 +674,7 @@
 
 .launch-pane > .jfx-button.launch-button:hover,
 .jfx-button.hpcl-launch-button:hover {
-    -fx-background-color: -hpcl-c3;
+    -fx-background-color: -hpcl-button-gradient-hover;
 }
 
 .launch-pane > .jfx-button.menu-button,
@@ -1138,8 +1138,8 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 .hpcl-account-avatar {
     -fx-background-color: #EAF2FE;
     -fx-background-radius: 32;
-    -fx-min-width: 40; -fx-min-height: 40;
-    -fx-max-width: 40; -fx-max-height: 40;
+    -fx-min-width: 64; -fx-min-height: 64;
+    -fx-max-width: 64; -fx-max-height: 64;
 }
 .hpcl-account-name {
     -fx-text-fill: -hpcl-ink;
@@ -1815,7 +1815,7 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-font-size: 15px;
     -fx-font-weight: bold;
     -fx-cursor: hand;
-    -fx-effect: null;
+    -fx-effect: dropshadow(gaussian, rgba(11, 91, 203, 0.34), 10, 0.22, 0, 3);
 }
 .jfx-button.hpcl-download-start-button:hover {
     -fx-background-color: -hpcl-button-gradient-hover;

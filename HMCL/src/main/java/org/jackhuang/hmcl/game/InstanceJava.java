@@ -1,6 +1,9 @@
 package org.jackhuang.hmcl.game;
 
 import javafx.scene.control.*;
+import javafx.scene.layout.HBox;
+import com.jfoenix.controls.*;
+import org.jackhuang.hmcl.ui.construct.DialogPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
@@ -71,13 +74,10 @@ final class InstanceJava {
     /// Offers compatible runtimes and explicit, cancellable recovery through a folder or executable.
     private static void choose(Map<JavaRuntime,String> sources, @Nullable JavaRuntime unavailable, @Nullable GameVersionNumber game, Version version,
                                CompletableFuture<JavaRuntime> result) {
-        Dialog<ButtonType> dialog = new Dialog<>();
-        dialog.initOwner(Controllers.getStage());
-        dialog.setTitle("选择游戏 Java");
         VBox rows = new VBox(6);
         ToggleGroup group = new ToggleGroup();
         sources.forEach((runtime, source) -> {
-            RadioButton option = new RadioButton(runtime.getVersion() + " · " + runtime.getBits().getBit()
+            JFXRadioButton option = new JFXRadioButton(runtime.getVersion() + " · " + runtime.getBits().getBit()
                     + " 位 · " + source + "\n" + runtime.getBinary());
             option.setToggleGroup(group);
             option.setUserData(runtime);
@@ -85,61 +85,70 @@ final class InstanceJava {
             if (!option.isDisabled() && group.getSelectedToggle() == null) option.setSelected(true);
             rows.getChildren().add(option);
         });
-        dialog.setHeaderText(group.getSelectedToggle() == null
+        Label hint = new Label(group.getSelectedToggle() == null
                 ? "未找到兼容 Java，请选择便携 Java 文件夹或 java.exe。" : "选择此次运行使用的 Java");
-        ButtonType folder = new ButtonType("选择文件夹");
-        ButtonType file = new ButtonType("选择 java.exe");
         ScrollPane scroll = new ScrollPane(rows);
-        scroll.setPrefViewportWidth(470);
-        scroll.setPrefViewportHeight(Math.min(260, Math.max(45, sources.size() * 52)));
-        dialog.getDialogPane().setContent(scroll);
-        ButtonType manual = new ButtonType("输入路径");
-        dialog.getDialogPane().getButtonTypes().setAll(folder, file, manual, ButtonType.OK, ButtonType.CANCEL);
-        dialog.getDialogPane().lookupButton(ButtonType.OK).disableProperty().bind(group.selectedToggleProperty().isNull());
-        ButtonType action = dialog.showAndWait().orElse(ButtonType.CANCEL);
-        if (action == ButtonType.OK) {
-            result.complete((JavaRuntime) group.getSelectedToggle().getUserData());
-            return;
-        }
-        if (action == ButtonType.CANCEL) {
-            result.completeExceptionally(new CancellationException());
-            return;
-        }
-        @Nullable File selection;
-        if (action == manual) {
-            TextInputDialog entry = new TextInputDialog();
-            entry.initOwner(Controllers.getStage());
-            entry.setTitle("便携 Java");
-            entry.setHeaderText("输入 Java 文件夹或 java.exe 的完整路径");
-            selection = entry.showAndWait().filter(path -> !path.isBlank()).map(File::new).orElse(null);
-        } else if (action == folder) {
-            selection = new DirectoryChooser().showDialog(Controllers.getStage());
-        } else {
+        scroll.setPrefViewportWidth(420);
+        scroll.setPrefViewportHeight(Math.min(150, Math.max(40, sources.size() * 50)));
+        JFXTextField path = new JFXTextField();
+        path.setPromptText("外置 Java 文件夹或 java.exe 的完整路径");
+        JFXButton folder = new JFXButton("选择文件夹");
+        folder.setOnAction(e -> {
+            @Nullable File selected = new DirectoryChooser().showDialog(Controllers.getStage());
+            if (selected != null) path.setText(selected.getAbsolutePath());
+        });
+        JFXButton file = new JFXButton("选择 java.exe");
+        file.setOnAction(e -> {
             FileChooser picker = new FileChooser();
             picker.getExtensionFilters().add(new FileChooser.ExtensionFilter("Java", "java.exe"));
-            selection = picker.showOpenDialog(Controllers.getStage());
-        }
-        if (selection == null) {
-            result.completeExceptionally(new CancellationException());
-            return;
-        }
-        Path binary = selection.isDirectory() ? selection.toPath().resolve("bin/java.exe") : selection.toPath();
-        Task.supplyAsync(() -> {
-            if (!binary.getFileName().toString().equalsIgnoreCase("java.exe"))
-                throw new java.io.IOException("请选择 java.exe");
-            JavaRuntime runtime = JavaManager.getJava(binary);
-            if (!compatible(runtime, game, version)) throw new java.io.IOException("Java 版本或架构不兼容");
-            return runtime;
-        }).whenComplete(Schedulers.javafx(), (runtime, error) -> {
-            if (error == null) {
-                result.complete(runtime);
-            } else {
-                Alert retry = new Alert(Alert.AlertType.WARNING, error.toString(), ButtonType.NEXT, ButtonType.CANCEL);
-                retry.setHeaderText("无法使用所选 Java，是否重新选择？");
-                if (retry.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.NEXT)
-                    javafx.application.Platform.runLater(() -> choose(sources, unavailable, game, version, result));
-                else result.completeExceptionally(new CancellationException());
+            @Nullable File selected = picker.showOpenDialog(Controllers.getStage());
+            if (selected != null) path.setText(selected.getAbsolutePath());
+        });
+        path.textProperty().addListener((obs, old, value) -> {
+            if (!value.isBlank()) group.selectToggle(null);
+        });
+        group.selectedToggleProperty().addListener((obs, old, selected) -> {
+            if (selected != null) path.clear();
+        });
+        DialogPane pane = new DialogPane() {
+            @Override
+            protected void onCancel() {
+                result.completeExceptionally(new CancellationException());
+                super.onCancel();
             }
-        }).start();
+
+            @Override
+            protected void onAccept() {
+                if (group.getSelectedToggle() != null) {
+                    result.complete((JavaRuntime) group.getSelectedToggle().getUserData());
+                    super.onAccept();
+                    return;
+                }
+                String input = path.getText();
+                setLoading();
+                Task.supplyAsync(() -> {
+                    Path selected = Path.of(input).toAbsolutePath();
+                    Path binary = Files.isDirectory(selected) ? selected.resolve("bin/java.exe") : selected;
+                    if (binary.getFileName() == null || !binary.getFileName().toString().equalsIgnoreCase("java.exe"))
+                        throw new java.io.IOException("请选择 java.exe");
+                    JavaRuntime runtime = JavaManager.getJava(binary);
+                    if (!compatible(runtime, game, version)) throw new java.io.IOException("Java 版本或架构不兼容");
+                    return runtime;
+                }).whenComplete(Schedulers.javafx(), (runtime, error) -> {
+                    if (result.isDone()) return;
+                    if (error == null) {
+                        result.complete(runtime);
+                        onSuccess();
+                    } else {
+                        onFailure("请检查 Java 路径、版本和架构后重试");
+                    }
+                }).start();
+            }
+        };
+        pane.setTitle("选择游戏 Java");
+        pane.setBody(new VBox(10, hint, scroll, path, new HBox(8, folder, file)));
+        pane.validProperty().bind(group.selectedToggleProperty().isNotNull()
+                .or(path.textProperty().isNotEmpty()));
+        Controllers.dialog(pane);
     }
 }
