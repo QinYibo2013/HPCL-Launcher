@@ -117,3 +117,24 @@ func TestExportedPackage(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestPortableWorldLocation(t *testing.T) {
+	packageDir := t.TempDir()
+	executable := filepath.Join(t.TempDir(), "我的游戏.exe")
+	if root, err := portableGameFolder(executable, packageDir); root != "" || err != nil {
+		t.Fatal("ordinary EXE must not require .minecraft", root, err)
+	}
+	if err := os.WriteFile(filepath.Join(packageDir, "portable-world.txt"), []byte("1"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := portableGameFolder(executable, packageDir); err == nil {
+		t.Fatal("portable EXE accepted with missing sibling folder")
+	}
+	root := filepath.Join(filepath.Dir(executable), ".minecraft")
+	if err := os.MkdirAll(filepath.Join(root, "saves"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if actual, err := portableGameFolder(executable, packageDir); actual != root || err != nil {
+		t.Fatal("did not resolve sibling game directory", actual, err)
+	}
+}

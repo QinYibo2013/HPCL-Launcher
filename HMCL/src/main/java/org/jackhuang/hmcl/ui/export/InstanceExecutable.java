@@ -17,6 +17,7 @@ import org.jackhuang.hmcl.ui.construct.MessageDialogPane.MessageType;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.stage.DirectoryChooser;
+import org.jackhuang.hmcl.Metadata;
 import org.jackhuang.hmcl.game.HMCLGameRepository;
 import org.jackhuang.hmcl.modpack.ModpackExportInfo;
 import org.jackhuang.hmcl.modpack.modrinth.ModrinthModpackExportTask;
@@ -28,6 +29,7 @@ import org.jackhuang.hmcl.ui.wizard.WizardProvider;
 import org.jackhuang.hmcl.util.SettingsMap;
 import org.jackhuang.hmcl.util.TaskCancellationAction;
 import org.jackhuang.hmcl.util.io.JarUtils;
+import org.jackhuang.hmcl.util.platform.OperatingSystem;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -72,11 +74,14 @@ public final class InstanceExecutable {
         /// Opt in to recognized Sodium configuration values.
         private final JFXCheckBox sodium = new JFXCheckBox("Sodium 性能设置");
         private final JFXCheckBox settings = new JFXCheckBox("显示与声音设置");
-        private final JFXCheckBox save = new JFXCheckBox("单人游戏存档（选择一个公开存档）");
+        private final JFXCheckBox save = new JFXCheckBox("单人游戏存档（导出 ZIP）");
         private final JFXCheckBox bundle = new JFXCheckBox("内置 Windows 便携 Java");
         private final JFXCheckBox permission = new JFXCheckBox("我已检查所选内容，确认可以分享");
         private final JFXComboBox<String> policy = new JFXComboBox<>();
-        private final JFXTextField world = new JFXTextField();
+        /// World choices stay within the first recognized saves directory.
+        private final JFXComboBox<String> world = new JFXComboBox<>();
+        /// Parent directory of the displayed worlds, if any.
+        private @Nullable Path saves;
         private final JFXTextField runtime = new JFXTextField();
         private final JFXTextField location = new JFXTextField();
 
@@ -141,10 +146,31 @@ public final class InstanceExecutable {
             VBox gameOptions = indent(settings, privacy);
             sodium.setDisable(!Files.isRegularFile(game.resolve("config/sodium-options.json"), LinkOption.NOFOLLOW_LINKS));
             servers.setDisable(!Files.isRegularFile(game.resolve("servers.dat"), LinkOption.NOFOLLOW_LINKS));
-            save.setDisable(!Files.isDirectory(game.resolve("saves"), LinkOption.NOFOLLOW_LINKS));
-            var worldRow = directoryRow(world, "选择要公开的单人存档", game.resolve("saves"));
+            for (Path candidate : List.of(Metadata.CURRENT_DIRECTORY.resolve(".minecraft/saves"),
+                    launcher.toAbsolutePath().getParent().resolve(".minecraft/saves"), game.resolve("saves"))) {
+                List<String> worlds = discoverWorlds(candidate);
+                if (!worlds.isEmpty()) {
+                    saves = candidate;
+                    world.getItems().setAll(worlds);
+                    break;
+                }
+            }
+            save.setDisable(saves == null);
+            Label worldFolder = new Label(saves == null ? "没有找到单人游戏存档" : "存档来源：" + saves);
+            worldFolder.setWrapText(true);
+            world.setPromptText("选择要导出的存档");
+            world.setAccessibleText("单人游戏存档");
+            world.setMaxWidth(Double.MAX_VALUE);
+            VBox worldRow = new VBox(6, worldFolder, world);
             worldRow.visibleProperty().bind(save.selectedProperty());
             worldRow.managedProperty().bind(worldRow.visibleProperty());
+            if (saves == null) save.setTooltip(new javafx.scene.control.Tooltip("未在 .minecraft/saves 或当前实例中找到存档"));
+            save.selectedProperty().addListener((observable, old, selected) -> {
+                String value = location.getText();
+                String previous = selected ? ".exe" : ".zip";
+                if (value.toLowerCase(Locale.ROOT).endsWith(previous))
+                    location.setText(value.substring(0, value.length() - previous.length()) + outputSuffix(selected));
+            });
             VBox choices = new VBox(8, base, gameOptions, fileGroup(game, "模组", "mods", ".jar"),
                     indent(sodium), fileGroup(game, "资源包", "resourcepacks", ".zip"),
                     fileGroup(game, "光影包", "shaderpacks", ".zip"),
@@ -158,10 +184,11 @@ public final class InstanceExecutable {
             JFXButton browse = new JFXButton("浏览…");
             browse.setOnAction(event -> {
                 FileChooser chooser = new FileChooser();
-                chooser.setTitle("保存实例 EXE");
-                chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Windows EXE", "*.exe"));
+                String suffix = outputSuffix(save.isSelected());
+                chooser.setTitle(save.isSelected() ? "保存含存档的 ZIP" : "保存实例 EXE");
+                chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(save.isSelected() ? "ZIP 压缩包" : "Windows EXE", "*" + suffix));
                 String proposed = name.getText().strip();
-                chooser.setInitialFileName((safeName(proposed) ? proposed : version) + ".exe");
+                chooser.setInitialFileName((safeName(proposed) ? proposed : version) + suffix);
                 @Nullable File chosen = chooser.showSaveDialog(Controllers.getStage());
                 if (chosen != null) location.setText(chosen.getAbsolutePath());
             });
@@ -186,11 +213,12 @@ public final class InstanceExecutable {
                             throw new IllegalArgumentException("请输入有效的整合包版本");
                         if (bundle.isSelected() && !validRuntime(runtime.getText()))
                             throw new IllegalArgumentException("请选择有效的 Windows Java 目录");
-                        if (save.isSelected() && !isDirectory(world.getText()))
-                            throw new IllegalArgumentException("请选择当前实例的存档目录");
+                        if (save.isSelected() && (saves == null || world.getValue() == null))
+                            throw new IllegalArgumentException("请从列表中选择一个单人存档");
                         Path output = Path.of(location.getText().trim()).toAbsolutePath().normalize();
-                        if (output.getFileName() == null || !output.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".exe"))
-                            throw new IllegalArgumentException("文件名应以 .exe 结尾");
+                        String suffix = outputSuffix(save.isSelected());
+                        if (output.getFileName() == null || !output.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(suffix))
+                            throw new IllegalArgumentException("文件名应以 " + suffix + " 结尾");
                         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS))
                             throw new IllegalArgumentException("输出文件已存在，请选择其他文件名");
                         if (!Files.isDirectory(output.getParent()))
@@ -200,8 +228,13 @@ public final class InstanceExecutable {
                         validation.setText(error.getMessage());
                         return;
                     }
-                    controller.onFinish();
-                    controller.onEnd();
+                    Runnable confirmed = () -> {
+                        controller.onFinish();
+                        controller.onEnd();
+                    };
+                    if (save.isSelected())
+                        Controllers.confirm(saveNotice(), "含单人存档的 ZIP", MessageType.QUESTION, confirmed, () -> {});
+                    else confirmed.run();
                 });
             ScrollPane scroll = new ScrollPane(content);
             scroll.setFitToWidth(true);
@@ -255,7 +288,8 @@ public final class InstanceExecutable {
             var contents = new Contents(name.getText().strip(), release.getText().strip(), Set.copyOf(selected),
                     sodium.isSelected(), servers.isSelected());
             @Nullable Path javaDir = bundle.isSelected() ? Path.of(runtime.getText().trim()) : null;
-            @Nullable Path worldDir = save.isSelected() ? Path.of(world.getText().trim()) : null;
+            @Nullable Path worldDir = save.isSelected() ? Objects.requireNonNull(saves).resolve(
+                    Objects.requireNonNull(world.getValue())) : null;
             Path output = Objects.requireNonNull(selectedOutput);
             String strategy = List.of("bundled", "ask", "local").get(policy.getSelectionModel().getSelectedIndex());
             boolean includeSettings = settings.isSelected();
@@ -279,6 +313,38 @@ public final class InstanceExecutable {
         return !name.isBlank() && !name.endsWith(".") && !name.endsWith(" ")
                 && !name.matches("(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])([.].*)?")
                 && name.chars().noneMatch(c -> c < 32 || "<>:\"/\\|?*".indexOf(c) >= 0);
+    }
+
+    /// Lists real worlds, rather than treating unrelated folders or symlinks as saves.
+    static @Unmodifiable List<String> discoverWorlds(Path folder) {
+        if (!Files.isDirectory(folder.getParent(), LinkOption.NOFOLLOW_LINKS)
+                || !Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) return List.of();
+        try (var paths = Files.list(folder)) {
+            return paths.filter(path -> Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)
+                            && safeName(path.getFileName().toString()) && path.getFileName().toString().length() <= 100
+                            && Files.isRegularFile(path.resolve("level.dat"), LinkOption.NOFOLLOW_LINKS))
+                    .map(path -> path.getFileName().toString()).sorted(String.CASE_INSENSITIVE_ORDER).toList();
+        } catch (IOException | UncheckedIOException error) {
+            return List.of();
+        }
+    }
+
+    /// Chooses ZIP only when a world will be included.
+    private static String outputSuffix(boolean hasSave) {
+        return hasSave ? ".zip" : ".exe";
+    }
+
+    /// Explains the portable layout before any output is written.
+    private static String saveNotice() {
+        String detail = switch (OperatingSystem.CURRENT_OS) {
+            case MACOS -> "\n\nmacOS：在 Finder 中按 ⌘ + Shift + . 显示隐藏文件。";
+            case LINUX, FREEBSD -> "\n\nLinux：GNOME 文件按 Ctrl + H；KDE Dolphin 按 Alt + .，或在菜单中选择「显示隐藏文件」。";
+            default -> "";
+        };
+        return "请完整解压 ZIP。单人存档放在启动文件同一文件夹下的 .minecraft 中。"
+                + "请勿删除 .minecraft 文件夹，也不要只把启动文件单独移走。\n\n"
+                + "请关闭游戏后再导出。此包包含 Windows x64 启动文件；存档副本不包含玩家背包等个人数据。"
+                + detail;
     }
 
     private static boolean isDirectory(String text) {
@@ -377,7 +443,8 @@ public final class InstanceExecutable {
             InstanceOverrides.add(pack, repository.getVersionRoot(version), root, includeSettings, world, contents);
             Path temporary = Files.createTempFile(output.getParent(), ".hpcl-", ".tmp");
             try {
-                write(launcher, pack, runtime, strategy, temporary);
+                if (world == null) write(launcher, pack, runtime, strategy, false, temporary);
+                else writePortableZip(launcher, pack, runtime, strategy, contents.name(), temporary);
                 try {
                     Files.createLink(output, temporary);
                 } catch (FileAlreadyExistsException conflict) {
@@ -404,8 +471,43 @@ public final class InstanceExecutable {
         }
     }
 
+    /// Builds a portable bundle containing a launcher, a human-readable guide and a sibling world copy.
+    private static void writePortableZip(Path launcher, Path pack, @Nullable Path runtime,
+                                         String strategy, String name, Path output) throws IOException {
+        Path executable = Files.createTempFile(output.getParent(), ".hpcl-launch-", ".exe");
+        try {
+            write(launcher, pack, runtime, strategy, true, executable);
+            try (var zip = new ZipOutputStream(new BufferedOutputStream(Files.newOutputStream(output)));
+                 var archive = FileSystems.newFileSystem(pack)) {
+                zip.setLevel(Deflater.BEST_SPEED);
+                zip.putNextEntry(new ZipEntry(name + ".exe"));
+                Files.copy(executable, zip);
+                zip.closeEntry();
+                Path saves = archive.getPath("/client-overrides/saves");
+                try (var paths = Files.walk(saves)) {
+                    for (Path file : paths.filter(Files::isRegularFile).toList()) {
+                        zip.putNextEntry(new ZipEntry(".minecraft/saves/" + saves.relativize(file).toString()));
+                        Files.copy(file, zip);
+                        zip.closeEntry();
+                    }
+                }
+                zip.putNextEntry(new ZipEntry("解压和存档说明.txt"));
+                zip.write(("请完整解压后在 Windows x64 上打开 " + name + ".exe。\r\n"
+                        + "不要删除与 EXE 同目录的 .minecraft，也不要单独移动 EXE。\r\n"
+                        + ".minecraft/saves 中是随包提供的存档副本。启动器安装后从实例内读取存档；"
+                        + "之后的进度保存在 .minecraft/versions 下。\r\n"
+                        + "macOS Finder 显示隐藏文件：Command + Shift + .\r\n"
+                        + "Linux GNOME 文件：Ctrl + H；KDE Dolphin：Alt + .。\r\n")
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
+        } finally {
+            Files.deleteIfExists(executable);
+        }
+    }
+
     /// Appends a fixed-name archive to the native bootstrap. A JAR receives HPCL's normal native launcher prefix.
-    private static void write(Path launcher, Path pack, @Nullable Path runtime, String strategy, Path output) throws IOException {
+    private static void write(Path launcher, Path pack, @Nullable Path runtime, String strategy, boolean portable, Path output) throws IOException {
         try (var raw = new BufferedOutputStream(Files.newOutputStream(output))) {
             copyResource("/assets/instance-bootstrap.exe", raw);
             try (var zip = new ZipOutputStream(raw); var input = new BufferedInputStream(Files.newInputStream(launcher))) {
@@ -425,6 +527,11 @@ public final class InstanceExecutable {
                 zip.putNextEntry(new ZipEntry("java-policy.txt"));
                 zip.write(strategy.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
                 zip.closeEntry();
+                if (portable) {
+                    zip.putNextEntry(new ZipEntry("portable-world.txt"));
+                    zip.write('1');
+                    zip.closeEntry();
+                }
                 if (runtime != null) writeRuntime(runtime, zip);
             }
         }

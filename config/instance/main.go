@@ -20,7 +20,7 @@ import (
 
 // validName accepts only the fixed payloads and paths below the bundled runtime.
 func validName(name string) bool {
-	if name == "HPCL.exe" || name == "modpack.mrpack" || name == "java-policy.txt" {
+	if name == "HPCL.exe" || name == "modpack.mrpack" || name == "java-policy.txt" || name == "portable-world.txt" {
 		return true
 	}
 	if !strings.HasPrefix(name, "runtime/") || !fs.ValidPath(name) || strings.ContainsAny(name, `\:<>"|?*`) {
@@ -68,6 +68,9 @@ func prepare(executable, base string) (string, error) {
 		total += f.UncompressedSize64
 		if !validName(f.Name) || seen[folded] || total > 4<<30 || !f.Mode().IsRegular() || f.UncompressedSize64 > 2<<30 {
 			return "", errors.New("invalid package entry")
+		}
+		if f.Name == "portable-world.txt" && f.UncompressedSize64 != 1 {
+			return "", errors.New("invalid portable world marker")
 		}
 		if f.Name == "java-policy.txt" && f.UncompressedSize64 > 16 {
 			return "", errors.New("invalid Java policy size")
@@ -231,6 +234,28 @@ func validatePack(path string) error {
 	return nil
 }
 
+// portableGameFolder is used only by a package carrying the explicit portable marker.
+func portableGameFolder(executable, packageDir string) (string, error) {
+	marker, err := os.ReadFile(filepath.Join(packageDir, "portable-world.txt"))
+	if os.IsNotExist(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if string(marker) != "1" {
+		return "", errors.New("invalid portable world marker")
+	}
+	folder := filepath.Join(filepath.Dir(executable), ".minecraft")
+	for _, path := range []string{folder, filepath.Join(folder, "saves")} {
+		info, err := os.Lstat(path)
+		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			return "", errors.New("Extract the whole ZIP. Keep the .minecraft folder next to this EXE.")
+		}
+	}
+	return folder, nil
+}
+
 func run() error {
 	exe, err := os.Executable()
 	if err != nil {
@@ -257,7 +282,19 @@ func run() error {
 	}
 	child := exec.Command(filepath.Join(dir, "HPCL.exe"))
 	child.Dir = dir
-	child.Env = append(os.Environ(), "HPCL_INSTANCE_JAVA="+string(policy), "HPCL_LOCAL_HOME="+filepath.Join(dir, ".hpcl"), "HPCL_USER_HOME="+filepath.Join(dir, "user"))
+	portableRoot, err := portableGameFolder(exe, dir)
+	if err != nil {
+		return err
+	}
+	config := dir
+	if portableRoot != "" {
+		// Copies extracted to different locations must not share launcher settings.
+		id := sha256.Sum256([]byte(portableRoot))
+		config = filepath.Join(dir, fmt.Sprintf("portable-%x", id[:12]))
+	}
+	child.Env = append(os.Environ(), "HPCL_INSTANCE_JAVA="+string(policy),
+		"HPCL_LOCAL_HOME="+filepath.Join(config, ".hpcl"), "HPCL_USER_HOME="+filepath.Join(config, "user"),
+		"HPCL_PORTABLE_MINECRAFT="+portableRoot)
 	// Let HPCL's native launcher discover an x64 bundled JVM. Its own Java
 	// bootstrap remains responsible for its minimum launcher Java version.
 	home := filepath.Join(dir, "runtime")

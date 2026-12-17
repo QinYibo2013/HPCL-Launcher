@@ -92,7 +92,7 @@ final class InstanceOverrides {
             if (!hasOverrides) return;
             Path overrides = Files.createDirectories(archive.getPath("/client-overrides"));
             if (settings) writeOptions(game.resolve("options.txt"), overrides.resolve("options.txt"));
-            if (world != null) writeWorld(game.resolve("saves"), world, overrides);
+            if (world != null) writeWorld(Objects.requireNonNull(world.getParent()), world, overrides);
             if (contents.sodium()) writeSodium(game, overrides);
             if (contents.servers()) writeServers(game.resolve("servers.dat"), overrides.resolve("servers.dat"));
             if (hasScreenshots) writeScreenshots(game, overrides, contents.files());
@@ -196,6 +196,7 @@ final class InstanceOverrides {
     private static void writeWorld(Path saves, Path selected, Path overrides) throws IOException {
         Path world = selected.toAbsolutePath().normalize();
         if (!Objects.equals(world.getParent(), saves.toAbsolutePath().normalize())
+                || !InstanceExecutable.discoverWorlds(saves).contains(world.getFileName().toString())
                 || !Files.isDirectory(saves, LinkOption.NOFOLLOW_LINKS)
                 || !Files.isDirectory(world, LinkOption.NOFOLLOW_LINKS))
             throw new IOException("请选择当前实例 saves 下的存档目录");
@@ -208,8 +209,9 @@ final class InstanceOverrides {
         for (String key : List.of("DataVersion", "Version", "version", "RandomSeed", "WorldGenSettings",
                 "SpawnX", "SpawnY", "SpawnZ", "Time", "DayTime", "Difficulty", "GameType", "LastPlayed"))
             if (data.get(key) != null) publicData.addTag(key, data.get(key).clone());
-        publicData.addString("LevelName", "Exported World");
-        Path destination = Files.createDirectories(overrides.resolve("saves/Exported World"));
+        String worldName = world.getFileName().toString();
+        publicData.addString("LevelName", worldName);
+        Path destination = Files.createDirectories(overrides.resolve("saves").resolve(worldName));
         try (var gzip = new GZIPOutputStream(Files.newOutputStream(destination.resolve("level.dat")))) {
             NBTCodec.of().writeTag(gzip, new CompoundTag().addTag("Data", publicData));
         }

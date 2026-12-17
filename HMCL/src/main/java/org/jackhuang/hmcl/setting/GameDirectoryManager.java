@@ -33,6 +33,7 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.UnknownNullability;
 import org.jetbrains.annotations.UnmodifiableView;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -173,6 +174,8 @@ public final class GameDirectoryManager {
                     HOME_GAME_DIRECTORY_ID, null, HOME_GAME_DIRECTORY_PATH));
         }
 
+        @Nullable GameDirectory portableGameDirectory = configurePortableGameDirectory();
+        needRebuildGameDirectories |= portableGameDirectory != null;
         needRebuildGameDirectories |= createDefaultGameDirectoriesIfEmpty();
         if (needRebuildGameDirectories) {
             rebuildGameDirectories();
@@ -208,7 +211,8 @@ public final class GameDirectoryManager {
             repository.selectedInstanceProperty().addListener(selectedRepositoryInstanceListener);
             repository.refreshVersionsAsync().start();
         });
-        selectedGameDirectory.set(currentGameDirectory != null ? currentGameDirectory : mergedGameDirectories.get(0));
+        selectedGameDirectory.set(portableGameDirectory != null ? portableGameDirectory
+                : currentGameDirectory != null ? currentGameDirectory : mergedGameDirectories.get(0));
 
         EventBus.EVENT_BUS.channel(RefreshedVersionsEvent.class).registerWeak(event -> {
             runInFX(() -> {
@@ -220,6 +224,25 @@ public final class GameDirectoryManager {
                 }
             });
         });
+    }
+
+    /// Selects the extracted ZIP's sibling game folder when opened by its Windows bootstrap.
+    private static @Nullable GameDirectory configurePortableGameDirectory() {
+        @Nullable String path = System.getenv("HPCL_PORTABLE_MINECRAFT");
+        if (path == null || path.isBlank()) return null;
+        Path directory = Path.of(path);
+        if (!directory.isAbsolute()) return null;
+        PortablePath portable = PortablePath.fromPath(directory.normalize());
+        var directories = localGameDirectories().getGameDirectories();
+        for (GameDirectory existing : directories) {
+            if (DEFAULT_GAME_DIRECTORY_ID.equals(existing.getId())) {
+                existing.setPath(portable);
+                return existing;
+            }
+        }
+        GameDirectory newDirectory = new GameDirectory(DEFAULT_GAME_DIRECTORY_ID, null, portable);
+        directories.add(0, newDirectory);
+        return newDirectory;
     }
 
     /// Creates the built-in game directories only when no game directory exists.

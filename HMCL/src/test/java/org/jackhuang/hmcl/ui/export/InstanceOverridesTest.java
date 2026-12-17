@@ -56,7 +56,7 @@ class InstanceOverridesTest {
             assertFalse(Files.exists(root.resolve("mods/demo.jar")));
             assertTrue(Files.readString(zip.getPath("/modrinth.index.json")).contains(hash));
             assertEquals("guiScale:3", Files.readString(root.resolve("options.txt")).strip());
-            Path world = root.resolve("saves/Exported World");
+            Path world = root.resolve("saves/中文 world");
             assertEquals("TERRAIN", Files.readString(world.resolve("region/r.0.-1.mca")));
             assertFalse(Files.exists(world.resolve("playerdata")));
             assertFalse(Files.exists(world.resolve("session.lock")));
