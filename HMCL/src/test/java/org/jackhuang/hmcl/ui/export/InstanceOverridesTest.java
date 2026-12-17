@@ -2,6 +2,7 @@ package org.jackhuang.hmcl.ui.export;
 
 import org.glavo.nbt.io.NBTCodec;
 import org.glavo.nbt.tag.CompoundTag;
+import org.glavo.nbt.tag.ListTag;
 import org.glavo.nbt.tag.TagType;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -9,6 +10,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.*;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.GZIPOutputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -47,7 +49,8 @@ class InstanceOverridesTest {
             Files.writeString(zip.getPath("/modrinth.index.json"), manifest.formatted(""));
             Files.copy(mod, Files.createDirectories(zip.getPath("/client-overrides/mods")).resolve("demo.jar"));
         }
-        InstanceOverrides.add(pack, game, game, true, source);
+        InstanceOverrides.add(pack, game, game, true, source,
+                new InstanceExecutable.Contents("fixture", "1", Set.of("mods/demo.jar"), false, false));
         try (var zip = FileSystems.newFileSystem(pack)) {
             Path root = zip.getPath("/client-overrides");
             assertFalse(Files.exists(root.resolve("mods/demo.jar")));
@@ -60,6 +63,54 @@ class InstanceOverridesTest {
             var data = (CompoundTag) NBTCodec.of().readTag(world.resolve("level.dat"), TagType.COMPOUND).get("Data");
             assertNull(data.get("Player"));
             assertEquals(64, data.getInt("SpawnY"));
+        }
+    }
+
+    /// Unselected public downloads must not be restored from the installed manifest.
+    @Test
+    void skipsUnselectedFilesAndSanitizesOptInMetadata(@TempDir Path game) throws Exception {
+        Path download = Files.createDirectories(game.resolve("resourcepacks")).resolve("unchecked.zip");
+        Files.writeString(download, "fixture");
+        String hash = org.jackhuang.hmcl.util.DigestUtils.digestToString("SHA-512", download);
+        String manifest = """
+                {"game":"minecraft","formatVersion":1,"versionId":"1","name":"fixture",
+                 "dependencies":{"minecraft":"1.21.1"},"files":[%s]}
+                """;
+        var entry = """
+                {"path":"resourcepacks/unchecked.zip","fileSize":7,"hashes":{"sha512":"%s"},
+                 "downloads":["https://cdn.modrinth.com/data/fixture/unchecked.zip"]}
+                """.formatted(hash);
+        Files.writeString(game.resolve("modrinth.index.json"), manifest.formatted(entry));
+        Path pictures = Files.createDirectories(game.resolve("screenshots"));
+        Files.writeString(pictures.resolve("checked.png"), "checked");
+        Files.writeString(pictures.resolve("unchecked.png"), "unchecked");
+        Path config = Files.createDirectories(game.resolve("config"));
+        Files.writeString(config.resolve("sodium-options.json"),
+                "{\"performance\":{\"chunk_builder_threads\":4,\"accessToken\":\"PRIVATE\"}}");
+        try (var out = Files.newOutputStream(game.resolve("servers.dat"))) {
+            var servers = new ListTag<>(TagType.COMPOUND);
+            servers.addTag(new CompoundTag().addString("name", "Public").addString("ip", "example.org:25565")
+                    .addString("token", "PRIVATE"));
+            NBTCodec.of().writeTag(out, new CompoundTag().addTag("servers", servers));
+        }
+        Path pack = game.resolve("pack.mrpack");
+        try (var zip = FileSystems.newFileSystem(pack, Map.of("create", "true"))) {
+            Files.writeString(zip.getPath("/modrinth.index.json"), manifest.formatted(""));
+        }
+        InstanceOverrides.add(pack, game, game, false, null,
+                new InstanceExecutable.Contents("fixture", "1", Set.of("screenshots/checked.png"), true, true));
+        try (var zip = FileSystems.newFileSystem(pack)) {
+            assertFalse(Files.readString(zip.getPath("/modrinth.index.json")).contains("unchecked.zip"));
+            Path root = zip.getPath("/client-overrides");
+            assertEquals("checked", Files.readString(root.resolve("screenshots/checked.png")));
+            assertFalse(Files.exists(root.resolve("screenshots/unchecked.png")));
+            String sodium = Files.readString(root.resolve("config/sodium-options.json"));
+            assertTrue(sodium.contains("chunk_builder_threads"));
+            assertFalse(sodium.contains("PRIVATE"));
+            var tag = NBTCodec.of().readTag(root.resolve("servers.dat"), TagType.COMPOUND).get("servers");
+            var server = (CompoundTag) ((ListTag<?>) tag).iterator().next();
+            assertEquals("example.org:25565", server.getString("ip"));
+            assertNull(server.get("token"));
         }
     }
 }
