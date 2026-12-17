@@ -266,7 +266,6 @@ public final class WorldManagePage extends DecoratorAnimatedPage implements Deco
                     if (getSkinnable().supportQuickPlay) {
                         managePopupMenu.getContent().addAll(
                                 new IconedMenuItem(SVG.ROCKET_LAUNCH, i18n("version.launch"), () -> getSkinnable().launch(), managePopup),
-                                new IconedMenuItem(SVG.SCRIPT, i18n("version.launch_script"), () -> getSkinnable().generateLaunchScript(), managePopup),
                                 new MenuSeparator()
                         );
                     }

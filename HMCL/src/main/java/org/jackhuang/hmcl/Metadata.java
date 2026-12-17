@@ -36,7 +36,7 @@ public final class Metadata {
     /// Short product name shown in the UI and in file names.
     public static final String NAME = "HPCL";
     /// Full product name shown in the window title and the About page.
-    public static final String FULL_NAME = "HPCL Launcher";
+    public static final String FULL_NAME = "HPCL Launcher (Ownership Review)";
     /// The upstream project this launcher is derived from (GPLv3 attribution).
     public static final String UPSTREAM_NAME = "Hello Minecraft! Launcher";
     /// The upstream release this fork is based on.
@@ -71,45 +71,37 @@ public final class Metadata {
     /// HPCL is a fork: the upstream self-update service must not be contacted,
     /// otherwise it would silently replace this build with an official HMCL build.
     /// Set -Dhpcl.update.enabled=true only when a dedicated HPCL update endpoint exists.
-    public static final boolean UPDATE_ENABLED = Boolean.getBoolean("hpcl.update.enabled");
+    public static final boolean UPDATE_ENABLED = false;
 
     public static final Path CURRENT_DIRECTORY = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize();
-    public static final Path MINECRAFT_DIRECTORY = OperatingSystem.getWorkingDirectory("minecraft");
+    public static final Path MINECRAFT_DIRECTORY = OperatingSystem.getWorkingDirectory("hpcl-review-minecraft");
     public static final Path HMCL_USER_HOME;
     public static final Path HMCL_LOCAL_HOME;
     public static final Path DEPENDENCIES_DIRECTORY;
 
     static {
         // HPCL uses its own config directory so that it never reads or writes HMCL's data.
-        // Legacy HMCL properties are still accepted as a fallback for migration.
-        String hpclHome = System.getProperty("hpcl.home",
-                System.getProperty("hmcl.home", System.getenv("HPCL_USER_HOME")));
-        if (StringUtils.isBlank(hpclHome)) {
-            hpclHome = System.getenv("HMCL_USER_HOME");
-        }
+        // Keep the review settings separate from regular HPCL and HMCL installations.
+        String hpclHome = System.getProperty("hpcl.review.home", System.getenv("HPCL_REVIEW_USER_HOME"));
         if (StringUtils.isBlank(hpclHome)) {
             if (OperatingSystem.CURRENT_OS.isLinuxOrBSD()) {
                 String xdgData = System.getenv("XDG_DATA_HOME");
                 if (StringUtils.isNotBlank(xdgData)) {
-                    HMCL_USER_HOME = Path.of(xdgData, "hpcl").toAbsolutePath().normalize();
+                    HMCL_USER_HOME = Path.of(xdgData, "hpcl-review").toAbsolutePath().normalize();
                 } else {
-                    HMCL_USER_HOME = Path.of(System.getProperty("user.home"), ".local", "share", "hpcl").toAbsolutePath().normalize();
+                    HMCL_USER_HOME = Path.of(System.getProperty("user.home"), ".local", "share", "hpcl-review").toAbsolutePath().normalize();
                 }
             } else {
-                HMCL_USER_HOME = OperatingSystem.getWorkingDirectory("hpcl");
+                HMCL_USER_HOME = OperatingSystem.getWorkingDirectory("hpcl-review");
             }
         } else {
             HMCL_USER_HOME = Path.of(hpclHome).toAbsolutePath().normalize();
         }
 
-        String hpclCurrentDir = System.getProperty("hpcl.dir",
-                System.getProperty("hmcl.dir", System.getenv("HPCL_LOCAL_HOME")));
-        if (StringUtils.isBlank(hpclCurrentDir)) {
-            hpclCurrentDir = System.getenv("HMCL_LOCAL_HOME");
-        }
+        String hpclCurrentDir = System.getProperty("hpcl.review.dir", System.getenv("HPCL_REVIEW_LOCAL_HOME"));
         HMCL_LOCAL_HOME = StringUtils.isNotBlank(hpclCurrentDir)
                 ? Path.of(hpclCurrentDir).toAbsolutePath().normalize()
-                : CURRENT_DIRECTORY.resolve(".hpcl");
+                : CURRENT_DIRECTORY.resolve(".hpcl-review");
 
         String hmclDependencies = System.getProperty("hpcl.dependencies.dir",
                 System.getProperty("hmcl.dependencies.dir", System.getenv("HPCL_DEPENDENCIES_DIR")));

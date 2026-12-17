@@ -1,56 +1,45 @@
-name: Java CI
+name: Ownership Review
 
 on:
   push:
-  pull_request:
-    paths-ignore:
-      - '**.md'
+    branches:
+      - review/mojang-ownership
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
-
+    if: github.repository == 'QinYibo2013/HPCL-Launcher' && github.ref == 'refs/heads/review/mojang-ownership'
     runs-on: ubuntu-latest
-
+    permissions:
+      contents: write
     steps:
-    - uses: actions/checkout@v6
-    - name: Set up JDK 17
-      uses: actions/setup-java@v5
-      with:
-        distribution: 'zulu'
-        java-version: '17'
-        java-package: 'jdk+fx'
-    - name: Setup Gradle
-      uses: gradle/actions/setup-gradle@v5
-      with:
-        cache-cleanup: never
-    - name: Build with Gradle
-      run: ./gradlew build --no-daemon --parallel
-      env:
-        MICROSOFT_AUTH_ID: ${{ secrets.MICROSOFT_AUTH_ID }}
-        CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
-    - name: Get short SHA
-      run: echo "SHORT_SHA=${GITHUB_SHA::7}" >> $GITHUB_ENV
-    - name: Upload JAR
-      uses: actions/upload-artifact@v7
-      with:
-        name: HPCL-${{ env.SHORT_SHA }}-jar
-        path: HMCL/build/libs/HPCL-*.jar
-        archive: false
-    - name: Upload EXE
-      uses: actions/upload-artifact@v7
-      with:
-        name: HPCL-${{ env.SHORT_SHA }}-exe
-        path: HMCL/build/libs/HPCL-*.exe
-        archive: false
-    - name: Upload SH
-      uses: actions/upload-artifact@v7
-      with:
-        name: HPCL-${{ env.SHORT_SHA }}-sh
-        path: HMCL/build/libs/HPCL-*.sh
-        archive: false
-    - name: Upload DEB
-      uses: actions/upload-artifact@v7
-      with:
-        name: HPCL-${{ env.SHORT_SHA }}-deb
-        path: HMCL/build/libs/HPCL-*.deb
-        archive: false
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '21'
+          java-package: jdk+fx
+      - name: Test and build the review JAR
+        run: ./gradlew --no-daemon :HMCL:test :HMCLCore:test :HMCL:jar
+      - name: Publish a separate review prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_SHA:0:7}"
+          tag="ownership-review-$version"
+          name="HPCL-Ownership-Review-$version.jar"
+          mapfile -t jars < <(find HMCL/build/libs -maxdepth 1 -name 'HPCL-*.jar')
+          test "${#jars[@]}" -eq 1
+          cp "${jars[0]}" "$name"
+          unzip -p "$name" assets/hmcl.properties | grep -Fxq "hpcl.review.client.id=$(cat config/review-app-id.txt)"
+          sha256sum "$name" > "$name.sha256"
+          printf '%s\n' "独立正版验证送审版，不替代普通发布。真实账号验证需等待 AppID 获准。" "" "Separate ownership review build. Live account validation requires Mojang API allowlisting." "" "[README / 验证流程](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/README.md)" > review-notes.md
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && exit 0
+          gh release create "$tag" "$name" "$name.sha256" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "HPCL Ownership Review ($version)" --notes-file review-notes.md

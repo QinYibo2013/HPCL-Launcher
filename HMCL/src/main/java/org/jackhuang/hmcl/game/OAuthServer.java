@@ -220,16 +220,12 @@ public final class OAuthServer extends NanoHTTPD implements OAuth.Session {
 
         @Override
         public String getClientId() {
-            String id = getDistributionClientId();
-            return id.isBlank()
-                    ? org.jackhuang.hmcl.setting.SettingsManager.settings().microsoftClientIdProperty().getValueSafe()
-                    : id;
+            return getDistributionClientId();
         }
 
-        /// Returns the application ID supplied by the JVM or the distribution.
+        /// Reads the review AppID embedded by the publisher; there is no runtime override.
         public String getDistributionClientId() {
-            return System.getProperty("hmcl.microsoft.auth.id",
-                    JarUtils.getAttribute("hmcl.microsoft.auth.id", ""));
+            return JarUtils.getAttribute("hpcl.review.client.id", "").trim();
         }
     }
 

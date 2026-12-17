@@ -365,36 +365,6 @@ public class DecoratorController {
             });
             delay.play();
         }
-        // -Dhpcl.launchpage.test opens the PCL2 game-launch progress page
-        // driven by a real TaskExecutor, for real-session screenshots.
-        // -Dhpcl.launchpage.offline.test additionally supplies a genuine
-        // OFFLINE account so the "登录方式" row can be verified to read
-        // 离线模式 instead of 微软账户 (the bug this guard protects against).
-        if (System.getProperty("hpcl.launchpage.test") != null
-                || System.getProperty("hpcl.launchpage.offline.test") != null) {
-            boolean offline = System.getProperty("hpcl.launchpage.offline.test") != null;
-            javafx.animation.PauseTransition delay =
-                    new javafx.animation.PauseTransition(Duration.millis(1400));
-            delay.setOnFinished(e -> {
-                org.jackhuang.hmcl.task.Task<?> chain = org.jackhuang.hmcl.task.Task.allOf(
-                        org.jackhuang.hmcl.task.Task.runAsync("检查游戏完整性", () -> Thread.sleep(5000)),
-                        org.jackhuang.hmcl.task.Task.runAsync("检查 Java 运行时", () -> Thread.sleep(9000)),
-                        org.jackhuang.hmcl.task.Task.runAsync("补全游戏依赖", () -> Thread.sleep(20000)),
-                        org.jackhuang.hmcl.task.Task.runAsync("登录账户", () -> Thread.sleep(13000)),
-                        org.jackhuang.hmcl.task.Task.runAsync("等待游戏启动", () -> Thread.sleep(26000)));
-                org.jackhuang.hmcl.task.TaskExecutor exec = chain.executor();
-                if (offline) {
-                    org.jackhuang.hmcl.auth.Account account =
-                            org.jackhuang.hmcl.setting.Accounts.FACTORY_OFFLINE
-                                    .create("Steve", java.util.UUID.randomUUID());
-                    Controllers.showLaunchProgress(exec, "1.20.4-forge", account, exec::cancel);
-                } else {
-                    Controllers.showLaunchProgress(exec, "1.20.4-forge", exec::cancel);
-                }
-                exec.start();
-            });
-            delay.play();
-        }
         // -Dhpcl.realtask.test runs a genuine TaskExecutor through
         // Controllers.taskDialog, proving the registry captures real task
         // events (onRunning/onFinished/onStop) instead of only demo data.

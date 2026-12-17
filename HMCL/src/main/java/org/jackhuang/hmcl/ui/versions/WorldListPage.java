@@ -364,7 +364,6 @@ public final class WorldListPage extends ListPageBase<World> implements VersionP
 
                 popupMenu.getContent().addAll(
                         launchItem,
-                        new IconedMenuItem(SVG.SCRIPT, i18n("version.launch_script"), () -> page.generateLaunchScript(world), popup),
                         new MenuSeparator()
                 );
             }

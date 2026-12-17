@@ -102,7 +102,7 @@ public class MicrosoftService {
         }
 
         if (response.displayClaims == null || response.displayClaims.xui == null || response.displayClaims.xui.size() == 0 || !response.displayClaims.xui.get(0).containsKey("uhs")) {
-            LOG.warning("Unrecognized xbox authorization response " + GSON.toJson(response));
+            LOG.warning("Unrecognized Xbox authorization response");
             throw new NoXuiException();
         }
 
@@ -162,15 +162,13 @@ public class MicrosoftService {
 
         long notAfter = minecraftResponse.expiresIn * 1000L + System.currentTimeMillis();
 
-        // Check MC ownership, this is necessary, see GitHub#2979
-        HttpURLConnection request = HttpRequest.GET("https://api.minecraftservices.com/entitlements/mcstore")
+        // A successful HTTP response alone is not proof of a Java Edition entitlement.
+        MinecraftLicense license = HttpRequest.GET("https://api.minecraftservices.com/entitlements/license")
                 .authorization("Bearer " + minecraftResponse.accessToken)
+                .accept("application/json")
                 .retry(5)
-                .accept("application/json").createConnection();
-
-        if (request.getResponseCode() != 200) {
-            throw new ResponseCodeException("https://api.minecraftservices.com/entitlements/mcstore", request.getResponseCode());
-        }
+                .getJson(MinecraftLicense.class);
+        requireJavaOwnership(license);
 
         // Get Minecraft Account UUID
         MinecraftProfileResponse profileResponse = getMinecraftProfile(minecraftResponse.tokenType, minecraftResponse.accessToken);
@@ -178,6 +176,15 @@ public class MicrosoftService {
 
         return new MicrosoftSession(minecraftResponse.tokenType, minecraftResponse.accessToken, notAfter, liveRefreshToken,
                 new MicrosoftSession.User(minecraftResponse.username), new MicrosoftSession.GameProfile(profileResponse.id, profileResponse.name));
+    }
+
+    /// Requires an explicit Java Edition entitlement in the official response.
+    static void requireJavaOwnership(@org.jetbrains.annotations.Nullable MinecraftLicense license)
+            throws MinecraftJavaEditionLicenseNotFoundException {
+        if (license == null || license.items() == null || license.items().stream()
+                .noneMatch(item -> item != null && "game_minecraft".equals(item.name()))) {
+            throw new MinecraftJavaEditionLicenseNotFoundException();
+        }
     }
 
     public Optional<MinecraftProfileResponse> getCompleteProfile(String authorization) throws AuthenticationException {
@@ -253,13 +260,8 @@ public class MicrosoftService {
             MinecraftLicense license = HttpRequest.GET("https://api.minecraftservices.com/entitlements/license")
                     .authorization(tokenType, accessToken)
                     .getJson(MinecraftLicense.class);
-            boolean hasMinecraftLicense = license != null && license.items() != null && license.items().stream()
-                    .anyMatch(item -> "game_minecraft".equals(item.name()));
-            if (!hasMinecraftLicense) {
-                throw new MinecraftJavaEditionLicenseNotFoundException();
-            } else {
-                throw new MinecraftJavaEditionProfileNotFoundException();
-            }
+            requireJavaOwnership(license);
+            throw new MinecraftJavaEditionProfileNotFoundException();
         } else if (responseCode != 200) {
             throw new ResponseCodeException("https://api.minecraftservices.com/minecraft/profile", responseCode);
         }

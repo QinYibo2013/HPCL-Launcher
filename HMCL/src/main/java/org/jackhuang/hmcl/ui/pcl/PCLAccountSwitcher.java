@@ -107,8 +107,6 @@ public final class PCLAccountSwitcher extends VBox {
 
         VBox actions = new VBox(3);
         actions.getChildren().setAll(
-                createAction(i18n("hpcl.account.switch.add_offline"), () ->
-                        Controllers.dialog(new CreateAccountPane(Accounts.FACTORY_OFFLINE))),
                 createAction(i18n("hpcl.account.switch.microsoft"), () ->
                         Controllers.dialog(new MicrosoftAccountLoginPane())),
                 createAction(i18n("hpcl.account.switch.manage"), () ->

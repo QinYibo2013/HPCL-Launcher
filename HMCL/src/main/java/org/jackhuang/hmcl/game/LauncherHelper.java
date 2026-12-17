@@ -17,12 +17,11 @@
  */
 package org.jackhuang.hmcl.game;
 
-import com.jfoenix.controls.JFXButton;
 import javafx.stage.Stage;
 import org.jackhuang.hmcl.Launcher;
 import org.jackhuang.hmcl.auth.*;
 import org.jackhuang.hmcl.auth.authlibinjector.AuthlibInjectorDownloadException;
-import org.jackhuang.hmcl.auth.offline.OfflineAccount;
+import org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount;
 import org.jackhuang.hmcl.download.DefaultDependencyManager;
 import org.jackhuang.hmcl.download.DownloadProvider;
 import org.jackhuang.hmcl.download.LibraryAnalyzer;
@@ -135,21 +134,24 @@ public final class LauncherHelper {
     public void launch() {
         FXUtils.checkFxUserThread();
 
+        if (!(account instanceof MicrosoftAccount microsoftAccount)) {
+            Controllers.dialog(i18n("hpcl.review.microsoft_required"), i18n("launch.failed"), MessageType.ERROR);
+            return;
+        }
         LOG.info("Launching game version: " + selectedVersion);
 
         // PCL2 shows launch progress on its own PageLaunchLeft/PageSpeedRight
         // page (see Controllers.showLaunchProgress, wired in launch0 once the
         // real TaskExecutor exists). HMCL's modal TaskExecutorDialogPane is
         // intentionally NOT shown here.
-        launch0();
+        launch0(microsoftAccount);
     }
 
     public void makeLaunchScript(Path scriptFile) {
-        this.scriptFile = Objects.requireNonNull(scriptFile);
-        launch();
+        Controllers.dialog(i18n("hpcl.review.export_disabled"), i18n("launch.failed"), MessageType.ERROR);
     }
 
-    private void launch0() {
+    private void launch0(MicrosoftAccount microsoftAccount) {
         // https://github.com/HMCL-dev/HMCL/pull/4121
         PROCESSES.removeIf(it -> it.get() == null);
 
@@ -208,7 +210,6 @@ public final class LauncherHelper {
                             })
                     );
                 }).withStage("launch.state.dependencies")
-                .thenComposeAsync(() -> gameVersion.map(s -> new GameVerificationFixTask(dependencyManager, s, version.get())).orElse(null))
                 .thenComposeAsync(() -> {
                     if (setting.getInheritable(GameSettings::allowAutoAgentProperty)
                             || setting.getInheritable(GameSettings::noJVMOptionsProperty)
@@ -231,8 +232,10 @@ public final class LauncherHelper {
                         return Task.fromCompletableFuture(future);
                     }
                 })
-                .thenComposeAsync(() -> logIn(account).withStage("launch.state.logging_in"))
-                .thenComposeAsync(authInfo -> Task.supplyAsync(() -> {
+                .thenComposeAsync(() -> Task.supplyAsync(microsoftAccount::verifyForLaunch)
+                        .withStage("launch.state.logging_in"))
+                .thenComposeAsync(verified -> Task.supplyAsync(() -> {
+                    AuthInfo authInfo = verified.authInfo();
                     LaunchOptions.Builder launchOptionsBuilder = repository.getLaunchOptions(
                             selectedVersion, javaVersionRef.get(), repository.getBaseDirectory(), javaAgents, javaArguments, scriptFile != null);
                     if (disableOfflineSkin) {
@@ -249,7 +252,7 @@ public final class LauncherHelper {
                     return new HMCLGameLauncher(
                             repository,
                             version.get(),
-                            authInfo,
+                            verified,
                             launchOptions,
                             launcherVisibility == LauncherVisibility.CLOSE
                                     ? null // Unnecessary to start listening to game process output when close launcher immediately after game launched.
@@ -347,6 +350,10 @@ public final class LauncherHelper {
                                     }
                                 } else if (ex instanceof GameAssetIndexDownloadTask.GameAssetIndexMalformedException) {
                                     message = i18n("assets.index.malformed");
+                                } else if (ex instanceof org.jackhuang.hmcl.auth.microsoft.MicrosoftService.MinecraftJavaEditionLicenseNotFoundException) {
+                                    message = i18n("hpcl.review.ownership_missing");
+                                } else if (ex instanceof AuthenticationException) {
+                                    message = i18n("hpcl.review.verification_failed");
                                 } else if (ex instanceof AuthlibInjectorDownloadException) {
                                     message = i18n("account.failed.injector_download_failure");
                                 } else if (ex instanceof CharacterDeletedException) {
@@ -726,46 +733,6 @@ public final class LauncherHelper {
                 }, () -> future.completeExceptionally(new CancellationException())).build());
 
         return future;
-    }
-
-    private Task<AuthInfo> logIn(Account account) {
-        return Task.composeAsync(() -> {
-            try {
-                if (disableOfflineSkin && account instanceof OfflineAccount offlineAccount)
-                    return Task.completed(offlineAccount.logInWithoutSkin());
-                else
-                    return Task.completed(account.logIn());
-            } catch (CredentialExpiredException e) {
-                LOG.info("Credential has expired", e);
-
-                return Task.completed(DialogController.logIn(account));
-            } catch (AuthenticationException e) {
-                LOG.warning("Authentication failed, try skipping refresh", e);
-
-                CompletableFuture<Task<AuthInfo>> future = new CompletableFuture<>();
-                runInFX(() -> {
-                    JFXButton loginOfflineButton = new JFXButton(i18n("account.login.skip"));
-                    loginOfflineButton.setOnAction(event -> {
-                        try {
-                            future.complete(Task.completed(account.playOffline()));
-                        } catch (AuthenticationException e2) {
-                            future.completeExceptionally(e2);
-                        }
-                    });
-                    JFXButton retryButton = new JFXButton(i18n("account.login.retry"));
-                    retryButton.setOnAction(event -> {
-                        future.complete(logIn(account));
-                    });
-                    Controllers.dialog(new MessageDialogPane.Builder(i18n("account.failed.server_disconnected"), i18n("account.failed"), MessageType.ERROR)
-                            .addAction(loginOfflineButton)
-                            .addAction(retryButton)
-                            .addCancel(() ->
-                                    future.completeExceptionally(new CancellationException()))
-                            .build());
-                });
-                return Task.fromCompletableFuture(future).thenComposeAsync(task -> task);
-            }
-        });
     }
 
     private void checkExit() {

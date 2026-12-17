@@ -263,25 +263,13 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
                 }
                 Controllers.dialog(new org.jackhuang.hmcl.ui.account.MicrosoftAccountLoginPane());
             };
-            Runnable selectOffline = () -> {
-                for (var a : Accounts.getAccounts()) {
-                    if (!(a instanceof org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount)) {
-                        Accounts.setSelectedAccount(a);
-                        return;
-                    }
-                }
-                Controllers.dialog(new org.jackhuang.hmcl.ui.account.CreateAccountPane(Accounts.FACTORY_OFFLINE));
-            };
-
             boolean isMicrosoft = Accounts.getSelectedAccount()
                     instanceof org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount;
             HBox originalBadge = PCLTheme.createTypeBadge(
                     i18n("hpcl.account.original"), null, isMicrosoft, selectOriginal);
-            HBox offlineBadge = PCLTheme.createTypeBadge(
-                    i18n("hpcl.account.offline"), null, !isMicrosoft, selectOffline);
             HBox typeRow = new HBox(10);
             typeRow.setAlignment(Pos.CENTER);
-            typeRow.getChildren().setAll(originalBadge, offlineBadge);
+            typeRow.getChildren().setAll(originalBadge);
 
             Label accountName = new Label();
             accountName.getStyleClass().add("hpcl-account-name");
@@ -295,8 +283,7 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
             loginButton.setMaxWidth(Double.MAX_VALUE);
             loginButton.setOnAction(e -> {
                 if (Accounts.getAccounts().isEmpty()) {
-                    Controllers.dialog(new org.jackhuang.hmcl.ui.account.CreateAccountPane(
-                            Accounts.FACTORY_OFFLINE));
+                    selectOriginal.run();
                 } else {
                     org.jackhuang.hmcl.ui.pcl.PCLAccountSwitcher.show(loginButton);
                 }
@@ -306,7 +293,6 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
                 boolean ms = account instanceof org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount;
                 // PCL `RadioLoginType_Change`: chips follow the active account.
                 PCLTheme.setTypeBadgeActive(originalBadge, ms);
-                PCLTheme.setTypeBadgeActive(offlineBadge, !ms);
                 if (account == null) {
                     accountName.setText(i18n("account.missing"));
                     accountType.setText(i18n("account.missing.add"));
@@ -384,24 +370,6 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
             // DecoratorController.onNavigated (MyPageRight.TriggerEnterAnimation).
             javafx.application.Platform.runLater(() -> PCLTheme.playSidebarEnter(sidebar));
 
-            // Opt-in headless verification hook (disabled by default): opens
-            // the PCL home-page account switcher so it can be captured in a
-            // real Xvfb session. Normal users never see this.
-            if (System.getProperty("hpcl.account.test") != null) {
-                // Two demo offline accounts so the switcher list (with the
-                // active-item blue bar) can be captured in a real session.
-                if (Accounts.getAccounts().isEmpty()) {
-                    Accounts.getAccounts().addAll(
-                            Accounts.FACTORY_OFFLINE.create("Steve", java.util.UUID.randomUUID()),
-                            Accounts.FACTORY_OFFLINE.create("Alex", java.util.UUID.randomUUID()));
-                    Accounts.setSelectedAccount(Accounts.getAccounts().get(0));
-                }
-                javafx.animation.PauseTransition delay =
-                        new javafx.animation.PauseTransition(javafx.util.Duration.millis(1800));
-                delay.setOnFinished(e ->
-                        org.jackhuang.hmcl.ui.pcl.PCLAccountSwitcher.show(avatar));
-                delay.play();
-            }
         }
 
         public void showGameListPopupMenu(Region gameListItem) {

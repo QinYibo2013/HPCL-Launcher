@@ -247,36 +247,7 @@ public final class Versions {
 
     @SafeVarargs
     public static void generateLaunchScript(HMCLGameRepository repository, String id, Consumer<LauncherHelper>... injecters) {
-        if (!checkVersionForLaunching(repository, id))
-            return;
-        ensureSelectedAccount(account -> {
-            FileChooser chooser = new FileChooser();
-            if (Files.isDirectory(repository.getRunDirectory(id)))
-                chooser.setInitialDirectory(repository.getRunDirectory(id).toFile());
-            chooser.setTitle(i18n("version.launch_script.save"));
-            if (OperatingSystem.CURRENT_OS == OperatingSystem.MACOS) {
-                chooser.getExtensionFilters().add(
-                        new FileChooser.ExtensionFilter(i18n("extension.command"), "*.command")
-                );
-            }
-            chooser.getExtensionFilters().add(OperatingSystem.CURRENT_OS == OperatingSystem.WINDOWS
-                    ? new FileChooser.ExtensionFilter(i18n("extension.bat"), "*.bat")
-                    : new FileChooser.ExtensionFilter(i18n("extension.sh"), "*.sh"));
-            chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(i18n("extension.ps1"), "*.ps1"));
-            Path file = FileUtils.toPath(chooser.showSaveDialog(Controllers.getStage()));
-            if (file != null) {
-                if (!isValidScriptExtension(FileUtils.getExtension(file))) {
-                    String defaultExt = getDefaultScriptExtension();
-                    file = file.resolveSibling(file.getFileName().toString() + "." + defaultExt);
-                }
-
-                LauncherHelper launcherHelper = new LauncherHelper(repository, account, id);
-                for (Consumer<LauncherHelper> injecter : injecters) {
-                    injecter.accept(launcherHelper);
-                }
-                launcherHelper.makeLaunchScript(file);
-            }
-        });
+        Controllers.dialog(i18n("hpcl.review.export_disabled"), i18n("launch.failed"), MessageDialogPane.MessageType.ERROR);
     }
 
     private static boolean isValidScriptExtension(String ext) {
@@ -339,31 +310,16 @@ public final class Versions {
 
     private static void ensureSelectedAccount(Consumer<Account> action) {
         Account account = Accounts.getSelectedAccount();
-        if (SettingsManager.isNewlyCreated() && !AuthlibInjectorServers.getServers().isEmpty() &&
-                !(account instanceof AuthlibInjectorAccount && AuthlibInjectorServers.getServers().contains(((AuthlibInjectorAccount) account).getServer()))) {
-            CreateAccountPane dialog = new CreateAccountPane(AuthlibInjectorServers.getServers().iterator().next());
-            dialog.addEventHandler(DialogCloseEvent.CLOSE, e -> {
-                Account newAccount = Accounts.getSelectedAccount();
-                if (newAccount == null) {
-                    // user cancelled operation
-                } else {
-                    Platform.runLater(() -> action.accept(newAccount));
-                }
-            });
-            Controllers.dialog(dialog);
-        } else if (account == null) {
-            CreateAccountPane dialog = new CreateAccountPane();
-            dialog.addEventHandler(DialogCloseEvent.CLOSE, e -> {
-                Account newAccount = Accounts.getSelectedAccount();
-                if (newAccount == null) {
-                    // user cancelled operation
-                } else {
-                    Platform.runLater(() -> action.accept(newAccount));
-                }
-            });
-            Controllers.dialog(dialog);
-        } else {
+        if (account instanceof org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount) {
             action.accept(account);
+        } else {
+            Controllers.dialog(new org.jackhuang.hmcl.ui.account.MicrosoftAccountLoginPane(null,
+                    ignored -> {
+                        Account selected = Accounts.getSelectedAccount();
+                        if (selected instanceof org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount) {
+                            Platform.runLater(() -> action.accept(selected));
+                        }
+                    }, null, false));
         }
     }
 

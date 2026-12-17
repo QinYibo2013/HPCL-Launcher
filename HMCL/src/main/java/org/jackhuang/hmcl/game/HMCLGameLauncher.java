@@ -18,7 +18,7 @@
 package org.jackhuang.hmcl.game;
 
 import org.jackhuang.hmcl.Metadata;
-import org.jackhuang.hmcl.auth.AuthInfo;
+import org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount.VerifiedLaunch;
 import org.jackhuang.hmcl.launch.DefaultLauncher;
 import org.jackhuang.hmcl.launch.ProcessListener;
 import org.jackhuang.hmcl.util.NativePatcher;
@@ -42,16 +42,16 @@ import static org.jackhuang.hmcl.util.logging.Logger.LOG;
  */
 public final class HMCLGameLauncher extends DefaultLauncher {
 
-    public HMCLGameLauncher(GameRepository repository, Version version, AuthInfo authInfo, LaunchOptions options) {
-        this(repository, version, authInfo, options, null);
+    public HMCLGameLauncher(GameRepository repository, Version version, VerifiedLaunch verified, LaunchOptions options) {
+        this(repository, version, verified, options, null);
     }
 
-    public HMCLGameLauncher(GameRepository repository, Version version, AuthInfo authInfo, LaunchOptions options, ProcessListener listener) {
-        this(repository, version, authInfo, options, listener, true);
+    public HMCLGameLauncher(GameRepository repository, Version version, VerifiedLaunch verified, LaunchOptions options, ProcessListener listener) {
+        this(repository, version, verified, options, listener, true);
     }
 
-    public HMCLGameLauncher(GameRepository repository, Version version, AuthInfo authInfo, LaunchOptions options, ProcessListener listener, boolean daemon) {
-        super(repository, version, authInfo, options, listener, daemon);
+    public HMCLGameLauncher(GameRepository repository, Version version, VerifiedLaunch verified, LaunchOptions options, ProcessListener listener, boolean daemon) {
+        super(repository, version, verified.authInfo(), options, listener, daemon);
     }
 
     @Override
@@ -150,8 +150,7 @@ public final class HMCLGameLauncher extends DefaultLauncher {
 
     @Override
     public void makeLaunchScript(Path scriptFile) throws IOException {
-        generateOptionsTxt();
-        super.makeLaunchScript(scriptFile);
+        throw new IOException("Launch script export is disabled in the ownership review build");
     }
 
     @Override

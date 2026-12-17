@@ -1086,15 +1086,9 @@ public final class SettingsManager {
                 ? LegacyConfigMigrator.DetachedSettings.empty()
                 : legacyConfigMigration.detachedSettings();
 
-        boolean currentUserSettingsExist = Files.exists(USER_SETTINGS_LOCATION) && Files.exists(USER_STATE_LOCATION);
-        @Nullable LegacyConfigMigrator.UserSettingsMigrationResult userSettingsMigrationResult = currentUserSettingsExist
-                ? null
-                : LegacyConfigMigrator.migrateLegacyUserSettings();
-        userSettingsAccess = loadUserSettings(userSettingsMigrationResult);
-        userStateAccess = loadUserState(userSettingsMigrationResult);
-        if (userSettingsMigrationResult != null) {
-            LegacyConfigMigrator.completeLegacyUserSettingsMigration(userSettingsMigrationResult);
-        }
+        // Review settings and account stores must not migrate an existing installation.
+        userSettingsAccess = loadUserSettings(null);
+        userStateAccess = loadUserState(null);
 
         Locale.setDefault(settings().languageProperty().get().getLocale());
         I18n.setLocale(launcherSettings.languageProperty().get());
@@ -1204,7 +1198,7 @@ public final class SettingsManager {
                 return new LoadedLauncherSettings(migration.launcherSettings(), migration, SettingFileAccess.READ_WRITE);
             }
 
-            migration = LegacyConfigMigrator.migrateLegacyConfig();
+            migration = null; // The review build must not move production or HMCL configuration.
             if (migration != null) {
                 return new LoadedLauncherSettings(migration.launcherSettings(), migration, SettingFileAccess.READ_WRITE);
             }
@@ -1503,7 +1497,7 @@ public final class SettingsManager {
 
         boolean newlyCreated = !Files.exists(USER_GAME_ACCOUNTS_LOCATION);
         @Nullable LegacyConfigMigrator.UserAccountsMigrationResult migrationResult =
-                newlyCreated ? LegacyConfigMigrator.migrateLegacyUserAccounts() : null;
+                null; // Do not import or move credentials from other installations.
         @Nullable LegacyConfigMigrator.AccountMigrationResult migrated =
                 migrationResult != null ? migrationResult.accounts() : null;
         try {

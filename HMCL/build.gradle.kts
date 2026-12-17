@@ -38,7 +38,11 @@ val isOfficial = JenkinsUtils.IS_ON_CI || GitHubActionUtils.IS_ON_OFFICIAL_REPO
 val versionType = System.getenv("VERSION_TYPE") ?: if (isOfficial) "nightly" else "dev"
 val versionRoot = System.getenv("VERSION_ROOT") ?: projectConfig.getProperty("versionRoot") ?: "3"
 
-val microsoftAuthId = System.getenv("MICROSOFT_AUTH_ID") ?: ""
+val reviewClientId = rootProject.file("config/review-app-id.txt").readText().trim().also { id ->
+    require(id.matches(Regex("(?i)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"))) {
+        "The registered review AppID must be an Entra Application (client) ID"
+    }
+}
 val curseForgeApiKey = System.getenv("CURSEFORGE_API_KEY") ?: ""
 
 val launcherExe = System.getenv("HMCL_LAUNCHER_EXE") ?: ""
@@ -80,7 +84,6 @@ dependencies {
         implementation(libs.hmclauncher)
     }
 
-    embedResources(libs.authlib.injector)
     embedResources(libs.lwjgl.unsafe.agent)
 }
 
@@ -168,9 +171,8 @@ val hmclProperties = buildList {
         add("hmcl.version.hash" to it)
     }
     add("hmcl.version.type" to versionType)
-    add("hmcl.microsoft.auth.id" to microsoftAuthId)
+    add("hpcl.review.client.id" to reviewClientId)
     add("hmcl.curseforge.apikey" to curseForgeApiKey)
-    add("hmcl.authlib-injector.version" to libs.authlib.injector.get().version!!)
     add("hmcl.lwjgl-unsafe-agent.version" to libs.lwjgl.unsafe.agent.get().version!!)
 }
 
@@ -219,6 +221,9 @@ tasks.shadowJar {
         exclude(dependency("libs:JFoenix:.*"))
         exclude(project(":HMCLBoot"))
     }
+
+    // Do not ship the native portable-executable exporter payload in the review JAR.
+    exclude("assets/instance-bootstrap.exe")
 
     manifest.attributes(
         "Created-By" to "Copyright(c) 2013-2025 huangyuhui.",

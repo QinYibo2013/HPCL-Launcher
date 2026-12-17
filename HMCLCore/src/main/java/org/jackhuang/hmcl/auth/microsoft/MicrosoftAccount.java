@@ -117,6 +117,44 @@ public final class MicrosoftAccount extends OAuthAccount {
         return session.toAuthInfo();
     }
 
+    /// A launch credential obtained after a fresh online ownership check.
+    @org.jetbrains.annotations.NotNullByDefault
+    public static final class VerifiedLaunch {
+        private final AuthInfo authInfo;
+
+        private VerifiedLaunch(AuthInfo authInfo) {
+            this.authInfo = requireNonNull(authInfo);
+        }
+
+        /// Returns the Microsoft-authenticated profile for this launch.
+        public AuthInfo authInfo() {
+            return authInfo;
+        }
+    }
+
+    /// Rechecks ownership online using the current app registration; cached credentials never suffice.
+    public synchronized VerifiedLaunch verifyForLaunch() throws AuthenticationException {
+        MicrosoftSession checked = refreshVerifiedSession(service, session, profileID);
+        session = checked;
+        authenticated = true;
+        invalidate();
+        return new VerifiedLaunch(checked.toAuthInfo());
+    }
+
+    /// Obtains a fresh, owned session tied to the selected Minecraft profile.
+    static MicrosoftSession refreshVerifiedSession(MicrosoftService service, MicrosoftSession session, UUID profileID)
+            throws AuthenticationException {
+        MicrosoftSession checked = service.refresh(session);
+        if (!Objects.equals(checked.profile().id(), profileID) || !checked.hasProfileName()) {
+            throw new ServerResponseMalformedException("Microsoft profile mismatch");
+        }
+        if (System.currentTimeMillis() >= checked.notAfter()
+                || checked.accessToken() == null || checked.accessToken().isBlank()) {
+            throw new CredentialExpiredException();
+        }
+        return checked;
+    }
+
     @Override
     public AuthInfo playOffline() throws AuthenticationException {
         if (!session.hasProfileName()) {

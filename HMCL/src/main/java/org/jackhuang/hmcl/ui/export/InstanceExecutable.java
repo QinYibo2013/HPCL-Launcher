@@ -47,12 +47,7 @@ public final class InstanceExecutable {
 
     /// Selects distributable content and the destination before starting the export.
     public static void show(HMCLGameRepository repository, String version) {
-        @Nullable Path launcher = JarUtils.thisJarPath();
-        if (launcher == null) {
-            Controllers.dialog("请从构建好的 HPCL 启动器打开此向导。", "打包为单个文件", MessageType.WARNING);
-            return;
-        }
-        Controllers.getDecorator().startWizard(new InstanceWizard(repository, version, launcher), "打包为单个文件");
+        Controllers.dialog(org.jackhuang.hmcl.util.i18n.I18n.i18n("hpcl.review.export_disabled"), null, MessageType.WARNING);
     }
 
     /// Single-page export form; selections are captured before the background task starts.

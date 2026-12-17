@@ -66,14 +66,24 @@ public final class Accounts {
     private Accounts() {
     }
 
-    private static final AuthlibInjectorArtifactProvider AUTHLIB_INJECTOR_DOWNLOADER = createAuthlibInjectorArtifactProvider();
+    private static final AuthlibInjectorArtifactProvider AUTHLIB_INJECTOR_DOWNLOADER = new AuthlibInjectorArtifactProvider() {
+        @Override
+        public AuthlibInjectorArtifactInfo getArtifactInfo() throws IOException {
+            throw new IOException("Alternative authentication is disabled in the ownership review build");
+        }
+
+        @Override
+        public Optional<AuthlibInjectorArtifactInfo> getArtifactInfoImmediately() {
+            return Optional.empty();
+        }
+    };
 
     public static final OAuthServer.Factory OAUTH_CALLBACK = new OAuthServer.Factory();
 
     public static final OfflineAccountFactory FACTORY_OFFLINE = new OfflineAccountFactory(AUTHLIB_INJECTOR_DOWNLOADER);
     public static final AuthlibInjectorAccountFactory FACTORY_AUTHLIB_INJECTOR = new AuthlibInjectorAccountFactory(AUTHLIB_INJECTOR_DOWNLOADER, Accounts::getOrCreateAuthlibInjectorServer);
     public static final MicrosoftAccountFactory FACTORY_MICROSOFT = new MicrosoftAccountFactory(new MicrosoftService(OAUTH_CALLBACK));
-    public static final List<AccountFactory<?>> FACTORIES = immutableListOf(FACTORY_OFFLINE, FACTORY_MICROSOFT, FACTORY_AUTHLIB_INJECTOR);
+    public static final List<AccountFactory<?>> FACTORIES = immutableListOf(FACTORY_MICROSOFT);
 
     // ==== login type / account factory mapping ====
     private static final Map<String, AccountFactory<?>> type2factory = new HashMap<>();
@@ -269,7 +279,7 @@ public final class Accounts {
 
     private static Account parseAccount(JsonObject record, boolean portable) {
         AccountFactory<?> factory = type2factory.get(JsonUtils.getString(record, "type"));
-        if (factory == null) {
+        if (factory != FACTORY_MICROSOFT) {
             LOG.warning("Unrecognized account type: " + describeAccountRecord(record));
             return null;
         }
@@ -455,22 +465,6 @@ public final class Accounts {
     }
 
     // ==== authlib-injector ====
-    private static AuthlibInjectorArtifactProvider createAuthlibInjectorArtifactProvider() {
-        String authlibinjectorLocation = System.getProperty("hmcl.authlibinjector.location");
-        if (authlibinjectorLocation != null) {
-            LOG.info("Using specified authlib-injector: " + authlibinjectorLocation);
-            return new SimpleAuthlibInjectorArtifactProvider(Paths.get(authlibinjectorLocation));
-        }
-
-        String authlibInjectorVersion = JarUtils.getAttribute("hmcl.authlib-injector.version", null);
-        if (authlibInjectorVersion == null)
-            throw new AssertionError("Missing hmcl.authlib-injector.version");
-
-        String authlibInjectorFileName = "authlib-injector-" + authlibInjectorVersion + ".jar";
-        return new AuthlibInjectorExtractor(Accounts.class.getResource("/assets/" + authlibInjectorFileName),
-                Metadata.DEPENDENCIES_DIRECTORY.resolve("universal").resolve(authlibInjectorFileName));
-    }
-
     private static AuthlibInjectorServer getOrCreateAuthlibInjectorServer(String url) {
         return getAuthlibInjectorServers().stream()
                 .filter(server -> url.equals(server.getUrl()))
