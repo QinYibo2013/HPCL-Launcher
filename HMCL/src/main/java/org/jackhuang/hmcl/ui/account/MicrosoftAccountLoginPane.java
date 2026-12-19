@@ -100,7 +100,7 @@ public class MicrosoftAccountLoginPane extends JFXDialogLayout implements Dialog
             setHeading(heading);
         }
 
-        this.setMaxWidth(600);
+        this.setMaxWidth(650);
 
         onEscPressed(this, this::onCancel);
 
@@ -137,7 +137,7 @@ public class MicrosoftAccountLoginPane extends JFXDialogLayout implements Dialog
     }
 
     private void onStep(Step currentStep) {
-        VBox rootContainer = new VBox(8);
+        VBox rootContainer = new VBox(10);
         setBody(rootContainer);
         rootContainer.setAlignment(Pos.TOP_CENTER);
 

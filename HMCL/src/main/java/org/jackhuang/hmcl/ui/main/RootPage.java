@@ -28,8 +28,6 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import org.jackhuang.hmcl.Metadata;
-import org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount;
-import org.jackhuang.hmcl.ui.account.MicrosoftAccountLoginPane;
 import org.jackhuang.hmcl.event.EventBus;
 import org.jackhuang.hmcl.event.RefreshedVersionsEvent;
 import org.jackhuang.hmcl.game.HMCLGameRepository;
@@ -153,8 +151,12 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
         protected Skin(RootPage control) {
             super(control);
 
-            // Bind only the controls displayed in the HPCL sidebar.
-            javafx.scene.canvas.Canvas avatarCanvas = new javafx.scene.canvas.Canvas(52, 52);
+            // ---- PCL PageLaunchLeft: type chips + avatar + account + buttons ----
+            // PCL switches the active account right on the home page
+            // (PanLogin / PanType), so the avatar, name and switch button open
+            // an inline PCL account switcher instead of navigating away to
+            // HMCL's separate account manager.
+            javafx.scene.canvas.Canvas avatarCanvas = new javafx.scene.canvas.Canvas(64, 64);
             TexturesLoader.drawAvatar(avatarCanvas, TexturesLoader.getDefaultSkinImage());
             StackPane avatar = new StackPane(avatarCanvas);
             avatar.getStyleClass().add("hpcl-account-avatar");
@@ -163,14 +165,40 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
                     org.jackhuang.hmcl.ui.pcl.PCLAccountSwitcher.show(avatar);
             FXUtils.onClicked(avatar, showAccountSwitcher);
 
+            // PCL `RadioLoginType0/5`: the chips switch the login method. Here
+            // they select the first account of that type, or open the matching
+            // add-account pane when none exists yet.
+            Runnable selectOriginal = () -> {
+                for (var a : Accounts.getAccounts()) {
+                    if (a instanceof org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount) {
+                        Accounts.setSelectedAccount(a);
+                        return;
+                    }
+                }
+                Controllers.dialog(new org.jackhuang.hmcl.ui.account.MicrosoftAccountLoginPane());
+            };
+            Runnable selectOffline = () -> {
+                for (var a : Accounts.getAccounts()) {
+                    if (!(a instanceof org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount)) {
+                        Accounts.setSelectedAccount(a);
+                        return;
+                    }
+                }
+                Controllers.dialog(new org.jackhuang.hmcl.ui.account.CreateAccountPane(Accounts.FACTORY_OFFLINE));
+            };
+
+            boolean isMicrosoft = Accounts.getSelectedAccount()
+                    instanceof org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount;
+            HBox originalBadge = PCLTheme.createTypeBadge(
+                    i18n("hpcl.account.original"), null, isMicrosoft, selectOriginal);
+            HBox offlineBadge = PCLTheme.createTypeBadge(
+                    i18n("hpcl.account.offline"), null, !isMicrosoft, selectOffline);
+            HBox typeRow = new HBox(10);
+            typeRow.setAlignment(Pos.CENTER);
+            typeRow.getChildren().setAll(originalBadge, offlineBadge);
+
             Label accountName = new Label();
             accountName.getStyleClass().add("hpcl-account-name");
-            accountName.setMinWidth(0);
-            accountName.setMaxWidth(Double.MAX_VALUE);
-            accountName.setAlignment(Pos.CENTER);
-            var fullName = new javafx.scene.control.Tooltip();
-            fullName.textProperty().bind(accountName.textProperty());
-            accountName.setTooltip(fullName);
             accountName.setCursor(javafx.scene.Cursor.HAND);
             FXUtils.onClicked(accountName, showAccountSwitcher);
             Label accountType = new Label();
@@ -180,18 +208,23 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
             loginButton.getStyleClass().add("hpcl-account-login");
             loginButton.setMaxWidth(Double.MAX_VALUE);
             loginButton.setOnAction(e -> {
-                if (Accounts.getSelectedAccount() instanceof MicrosoftAccount)
+                if (Accounts.getAccounts().isEmpty()) {
+                    Controllers.dialog(new org.jackhuang.hmcl.ui.account.CreateAccountPane(
+                            Accounts.FACTORY_OFFLINE));
+                } else {
                     org.jackhuang.hmcl.ui.pcl.PCLAccountSwitcher.show(loginButton);
-                else
-                    Controllers.dialog(new MicrosoftAccountLoginPane());
+                }
             });
 
             FXUtils.onChangeAndOperate(Accounts.selectedAccountProperty(), account -> {
-                boolean ms = account instanceof MicrosoftAccount;
+                boolean ms = account instanceof org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount;
+                // PCL `RadioLoginType_Change`: chips follow the active account.
+                PCLTheme.setTypeBadgeActive(originalBadge, ms);
+                PCLTheme.setTypeBadgeActive(offlineBadge, !ms);
                 if (account == null) {
                     accountName.setText(i18n("account.missing"));
-                    accountType.setText(i18n("hpcl.login.required"));
-                    loginButton.setText(i18n("hpcl.credentials.microsoft.signin"));
+                    accountType.setText(i18n("account.missing.add"));
+                    loginButton.setText(i18n("account.create"));
                     TexturesLoader.unbindAvatar(avatarCanvas);
                     TexturesLoader.drawAvatar(avatarCanvas, TexturesLoader.getDefaultSkinImage());
                 } else {
@@ -199,13 +232,13 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
                     accountName.setText(profile == null || profile.isBlank()
                             ? account.getProfileID().toString() : profile);
                     accountType.setText(ms
-                            ? i18n("hpcl.account.original") : i18n("hpcl.login.required"));
-                    loginButton.setText(i18n(ms ? "hpcl.account.switch" : "hpcl.credentials.microsoft.signin"));
+                            ? i18n("hpcl.account.original") : i18n("hpcl.account.offline"));
+                    loginButton.setText(i18n("hpcl.account.switch"));
                     TexturesLoader.bindAvatar(avatarCanvas, account);
                 }
             });
 
-            VBox accountBox = new VBox(6, avatar, accountName, accountType, loginButton);
+            VBox accountBox = new VBox(9, avatar, accountName, accountType, loginButton);
             accountBox.setAlignment(Pos.CENTER);
             accountBox.getStyleClass().add("hpcl-account-box");
 
@@ -231,16 +264,16 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
             versionSelect.setOnAction(e -> Controllers.navigate(Controllers.getGameListPage()));
             PCLTheme.attachButtonHover(versionSelect);
 
-            VBox sidebar = new VBox(9);
+            VBox sidebar = new VBox(14);
             sidebar.getStyleClass().add(PCLTheme.SIDEBAR);
             sidebar.setMaxWidth(Double.MAX_VALUE);
-            // PCL centres the account block between the top edge and the
+            // PCL centres the account block between the type chips and the
             // bottom launch block, so give it a flexible spacer on each side.
             Region spacerTop = new Region();
             VBox.setVgrow(spacerTop, Priority.ALWAYS);
             Region spacerBottom = new Region();
             VBox.setVgrow(spacerBottom, Priority.ALWAYS);
-            sidebar.getChildren().setAll(spacerTop, accountBox, spacerBottom,
+            sidebar.getChildren().setAll(typeRow, spacerTop, accountBox, spacerBottom,
                     accountLinks, launchBar, versionSelect);
 
             // PCL `PanLaunching` overlays the whole left pane while the game

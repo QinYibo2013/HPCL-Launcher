@@ -305,8 +305,9 @@ public final class MainPage extends StackPane implements DecoratorPage {
         launchBar.getChildren().setAll(launchPane, launchProgress);
 
         // ---- PCL PageLaunchRight.xaml: a scrollable vertical card flow ----
-        VBox cardFlow = new VBox(10);
-        cardFlow.getStyleClass().addAll(PCLTheme.CARD_FLOW, "hpcl-home-cards");
+        // StackPanel Margin 25,25,25,10; each MyCard Margin 0,0,0,15.
+        VBox cardFlow = new VBox(15);
+        cardFlow.getStyleClass().add(PCLTheme.CARD_FLOW);
 
         // PCL `PanHint CanClose=True`: dismissible for the current session.
         HBox hint = PCLTheme.createHint(i18n("hpcl.home.hint"),

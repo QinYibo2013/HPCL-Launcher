@@ -41,6 +41,7 @@ import org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount;
 import org.jackhuang.hmcl.game.TexturesLoader;
 import org.jackhuang.hmcl.setting.Accounts;
 import org.jackhuang.hmcl.ui.Controllers;
+import org.jackhuang.hmcl.ui.account.CreateAccountPane;
 import org.jackhuang.hmcl.ui.account.MicrosoftAccountLoginPane;
 
 import static org.jackhuang.hmcl.util.i18n.I18n.i18n;
@@ -106,6 +107,8 @@ public final class PCLAccountSwitcher extends VBox {
 
         VBox actions = new VBox(3);
         actions.getChildren().setAll(
+                createAction(i18n("hpcl.account.switch.add_offline"), () ->
+                        Controllers.dialog(new CreateAccountPane(Accounts.FACTORY_OFFLINE))),
                 createAction(i18n("hpcl.account.switch.microsoft"), () ->
                         Controllers.dialog(new MicrosoftAccountLoginPane())),
                 createAction(i18n("hpcl.account.switch.manage"), () ->
