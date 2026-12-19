@@ -22,6 +22,8 @@ import org.jackhuang.hmcl.util.Lang;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.concurrent.*;
 
 import static org.jackhuang.hmcl.util.Lang.*;
@@ -34,6 +36,9 @@ import static org.jackhuang.hmcl.util.logging.Logger.LOG;
 public final class AsyncTaskExecutor extends TaskExecutor {
 
     private CompletableFuture<Boolean> future;
+
+    /// Only interrupt threads while owned by this executor's network transfers.
+    private final Map<Thread, FetchTask<?>> downloads = new IdentityHashMap<>();
 
     public AsyncTaskExecutor(Task<?> task) {
         super(task);
@@ -92,7 +97,29 @@ public final class AsyncTaskExecutor extends TaskExecutor {
             throw new IllegalStateException("Cannot cancel a not started TaskExecutor");
         }
 
+        if (cancelled) return;
         cancelled = true;
+        downloads.forEach((thread, fetch) -> {
+            thread.interrupt();
+            fetch.cancelConnection();
+        });
+    }
+
+    /// Serialize registration and removal with cancel so a reused worker is never interrupted.
+    private void executeDownload(FetchTask<?> fetch) throws Exception {
+        Thread worker = Thread.currentThread();
+        synchronized (this) {
+            checkCancellation();
+            downloads.put(worker, fetch);
+        }
+        try {
+            fetch.execute();
+        } finally {
+            synchronized (this) {
+                downloads.remove(worker);
+                if (isCancelled()) Thread.interrupted();
+            }
+        }
     }
 
     private CompletableFuture<?> executeTasksExceptionally(Task<?> parentTask, Collection<? extends Task<?>> tasks) {
@@ -238,7 +265,11 @@ public final class AsyncTaskExecutor extends TaskExecutor {
                     return CompletableFuture.runAsync(wrap(() -> {
                         task.setState(Task.TaskState.RUNNING);
                         taskListeners.forEach(it -> it.onRunning(task));
-                        task.execute();
+                        if (task instanceof FetchTask<?> fetch) {
+                            executeDownload(fetch);
+                        } else {
+                            task.execute();
+                        }
                     }), task.getExecutor()).whenComplete((unused, throwable) -> {
                         task.setState(Task.TaskState.EXECUTED);
                         rethrow(throwable);

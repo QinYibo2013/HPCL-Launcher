@@ -83,7 +83,7 @@ public final class PCLDownloadCenter {
     }
 
     /// Mirrors PCL2 `LoadState` as far as the download UI needs it.
-    public enum Status { WAITING, RUNNING, FINISHED, FAILED, CANCELLED }
+    public enum Status { WAITING, RUNNING, CANCELLING, FINISHED, FAILED, CANCELLED }
 
     /// One row of a PCL2 task card (`PageSpeedLeft.TaskRefresh`): a 50px status
     /// glyph plus the sub-task name. Waiting = "···", running = "45%",
@@ -202,7 +202,7 @@ public final class PCLDownloadCenter {
 
         public boolean isActive() {
             Status s = status.get();
-            return s == Status.WAITING || s == Status.RUNNING;
+            return s == Status.WAITING || s == Status.RUNNING || s == Status.CANCELLING;
         }
 
         public int getInternalRemain() {
@@ -212,7 +212,9 @@ public final class PCLDownloadCenter {
         public void setTitle(String value) { title.set(value == null ? "" : value); }
 
         public void cancel() {
-            if (cancelAction != null) cancelAction.run();
+            if (cancelAction == null || !isActive() || getStatus() == Status.CANCELLING) return;
+            setStatus(Status.CANCELLING);
+            cancelAction.run();
         }
 
         void setStatus(Status value) { status.set(value); }

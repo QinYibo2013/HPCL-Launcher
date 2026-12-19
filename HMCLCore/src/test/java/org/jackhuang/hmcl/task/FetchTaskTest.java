@@ -37,6 +37,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -45,6 +47,51 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Tests HTTP download retry and resume behavior.
 @NotNullByDefault
 public final class FetchTaskTest {
+
+    /// Cancellation during body transfer must not publish partial data or retry the request.
+    @Test
+    public void cancelActiveDownload(@TempDir Path tempDir) throws Exception {
+        CountDownLatch firstChunk = new CountDownLatch(1);
+        CountDownLatch stopped = new CountDownLatch(1);
+        AtomicInteger requests = new AtomicInteger();
+        try (TestHttpServer server = TestHttpServer.start(exchange -> {
+            requests.incrementAndGet();
+            exchange.sendResponseHeaders(200, 1024 * 1024);
+            try (exchange) {
+                exchange.getResponseBody().write(new byte[4096]);
+                exchange.getResponseBody().flush();
+                firstChunk.countDown();
+                if (Runtime.version().feature() >= 21) stopped.await(5, TimeUnit.SECONDS);
+                for (int i = 0; i < 255; i++) {
+                    exchange.getResponseBody().write(new byte[4096]);
+                    exchange.getResponseBody().flush();
+                    Thread.sleep(20);
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        })) {
+            Path target = Files.writeString(tempDir.resolve("original.bin"), "preserved");
+            FileDownloadTask task = new FileDownloadTask(server.uri(), target);
+            task.setCacheRepository(newRepository(tempDir));
+            TaskExecutor executor = task.executor();
+            executor.addTaskListener(new TaskListener() {
+                @Override
+                public void onStop(boolean success, TaskExecutor exec) {
+                    if (!success && exec.isCancelled()) stopped.countDown();
+                }
+            });
+            executor.start();
+            assertTrue(firstChunk.await(5, TimeUnit.SECONDS));
+            Thread.sleep(100);
+            executor.cancel();
+            executor.cancel();
+            assertTrue(stopped.await(2, TimeUnit.SECONDS));
+            assertEquals(1, requests.get());
+            assertEquals("preserved", Files.readString(target));
+        }
+    }
+
     /// Marks HTTP connection dependencies as initialized for isolated unit tests.
     @org.junit.jupiter.api.BeforeAll
     public static void notifyFetchTaskInitialized() {

@@ -22,7 +22,6 @@ import org.jackhuang.hmcl.task.Task;
 import org.jackhuang.hmcl.task.TaskExecutor;
 import org.jackhuang.hmcl.task.TaskListener;
 import org.jackhuang.hmcl.ui.Controllers;
-import org.jackhuang.hmcl.ui.construct.DialogCloseEvent;
 import org.jackhuang.hmcl.ui.construct.MessageDialogPane.MessageType;
 import org.jackhuang.hmcl.ui.construct.TaskExecutorDialogPane;
 import org.jackhuang.hmcl.util.SettingsMap;
@@ -43,10 +42,8 @@ public abstract class TaskExecutorDialogWizardDisplayer extends AbstractWizardDi
 
     @Override
     public void handleTask(SettingsMap settings, Task<?> task) {
-        TaskExecutorDialogPane pane = new TaskExecutorDialogPane(new TaskCancellationAction(it -> {
-            it.fireEvent(new DialogCloseEvent());
-            onEnd();
-        }));
+        // Wait for onStop before ending the wizard. Closing it here would call onEnd twice.
+        TaskExecutorDialogPane pane = new TaskExecutorDialogPane(TaskCancellationAction.NORMAL);
 
         pane.setTitle(i18n("message.doing"));
         if (settings.containsKey("title")) {
@@ -68,13 +65,12 @@ public abstract class TaskExecutorDialogWizardDisplayer extends AbstractWizardDi
                             else if (!settings.containsKey("forbid_success_message"))
                                 Controllers.dialog(i18n("message.success"), null, MessageType.SUCCESS, () -> onEnd());
                         } else {
-                            if (executor.getException() == null)
-                                return;
-
-                            if (executor.getException() instanceof CancellationException) {
+                            if (executor.isCancelled() || executor.getException() instanceof CancellationException) {
                                 onEnd();
                                 return;
                             }
+                            if (executor.getException() == null)
+                                return;
 
                             String appendix = StringUtils.getStackTrace(executor.getException());
                             if (settings.get(WizardProvider.FailureCallback.KEY) != null)

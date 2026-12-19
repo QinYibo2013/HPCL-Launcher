@@ -119,9 +119,12 @@ public class TaskExecutorDialogPane extends BorderPane {
 
         btnCancel.setDisable(onCancel.getCancellationAction() == null);
         btnCancel.setOnAction(e -> {
-            if (executor != null)
-                executor.cancel();
-            onCancel.getCancellationAction().accept(this);
+            if (registeredTask != null) {
+                registeredTask.cancel();
+            } else {
+                if (executor != null) executor.cancel();
+                onCancel.getCancellationAction().accept(this);
+            }
         });
 
         speedEventHandler = FetchTask.SPEED_EVENT.registerWeak(speedEvent -> {
@@ -154,7 +157,11 @@ public class TaskExecutorDialogPane extends BorderPane {
 
             if (!suppressFromTaskLayer) {
                 registeredTask = PCLDownloadCenter.getInstance().register(
-                        getTitle(), executor, () -> executor.cancel());
+                        getTitle(), executor, () -> {
+                            executor.cancel();
+                            if (onCancel.getCancellationAction() != null)
+                                onCancel.getCancellationAction().accept(this);
+                        });
             }
 
             if (autoClose)
@@ -163,8 +170,8 @@ public class TaskExecutorDialogPane extends BorderPane {
                     public void onStop(boolean success, TaskExecutor executor) {
                         Platform.runLater(() -> {
                             failed = !success;
-                            cancelled = !success && executor.getException()
-                                    instanceof java.util.concurrent.CancellationException;
+                            cancelled = !success && (executor.isCancelled()
+                                    || executor.getException() instanceof java.util.concurrent.CancellationException);
                             fireEvent(new DialogCloseEvent());
                         });
                     }

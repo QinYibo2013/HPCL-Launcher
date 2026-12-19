@@ -44,6 +44,19 @@ import static org.jackhuang.hmcl.util.logging.Logger.LOG;
 
 public abstract class FetchTask<T> extends Task<T> {
 
+    /// Published only while this task owns a connection. Never close it on the UI thread.
+    private volatile @Nullable HttpURLConnection activeConnection;
+
+    /// Platform-thread socket reads may not respond to Thread.interrupt alone.
+    final void cancelConnection() {
+        @Nullable HttpURLConnection connection = activeConnection;
+        if (connection != null) {
+            Schedulers.io().execute(() -> {
+                if (activeConnection == connection) connection.disconnect();
+            });
+        }
+    }
+
     protected static final int DEFAULT_RETRY = 5;
 
     protected final List<URI> uris;
@@ -109,14 +122,14 @@ public abstract class FetchTask<T> extends Task<T> {
                         downloadNotHttp(uri);
                     return;
                 } catch (DownloadException e) {
+                    if (isCancelled()) throw new InterruptedException();
                     if (exceptions == null)
                         exceptions = new ArrayList<>();
                     exceptions.add(e);
                 }
             }
-        } catch (InterruptedException ignored) {
-            // Cancelled
         } finally {
+            activeConnection = null;
             if (SEMAPHORE != null)
                 SEMAPHORE.release();
         }
@@ -239,9 +252,10 @@ public abstract class FetchTask<T> extends Task<T> {
             long lastDownloaded = 0L;
             byte[] buffer = new byte[IOUtils.DEFAULT_BUFFER_SIZE];
             while (true) {
-                if (isCancelled()) break;
+                if (isCancelled()) throw new InterruptedException();
 
                 int len = input.read(buffer);
+                if (isCancelled()) throw new InterruptedException();
                 if (len == -1) break;
 
                 try {
@@ -331,6 +345,8 @@ public abstract class FetchTask<T> extends Task<T> {
                         connection = NetworkUtils.createHttpConnection(currentURI);
                         boolean keepConnection = false;
                         try {
+                            activeConnection = connection;
+                            if (isCancelled()) throw new InterruptedException();
                             headers.forEach(connection::setRequestProperty);
                             responseCode = connection.getResponseCode();
                             responseInfo = UrlResponseInfo.of(connection);
@@ -369,6 +385,7 @@ public abstract class FetchTask<T> extends Task<T> {
                             }
                         } finally {
                             if (!keepConnection && connection != null) {
+                                activeConnection = null;
                                 closeHttpConnection(connection);
                                 connection = null;
                             }
@@ -462,6 +479,7 @@ public abstract class FetchTask<T> extends Task<T> {
                         context = null;
                         return;
                     } finally {
+                        activeConnection = null;
                         IOUtils.closeQuietly(inputStream);
                         if (connection != null && !responseBodyConsumed)
                             closeHttpConnection(connection);
@@ -472,6 +490,7 @@ public abstract class FetchTask<T> extends Task<T> {
                     LOG.warning("Failed to download " + uri + ", not found" + (redirects == null ? "" : ", redirects: " + redirects), ex);
                     throw toDownloadException(uri, ex, exceptions); // we will not try this URL again
                 } catch (Exception ex) {
+                    if (isCancelled()) throw new InterruptedException();
                     if (exceptions == null)
                         exceptions = new ArrayList<>();
 
@@ -537,6 +556,7 @@ public abstract class FetchTask<T> extends Task<T> {
 
                 throw toDownloadException(uri, ex, exceptions); // we will not try this URL again
             } catch (Exception ex) {
+                if (isCancelled()) throw new InterruptedException();
                 if (exceptions == null)
                     exceptions = new ArrayList<>();
 

@@ -286,22 +286,33 @@ public final class PCLDownloadTaskPage extends BorderPane implements DecoratorPa
             percent.setBoundsType(TextBoundsType.VISUAL);
             percent.getStyleClass().add("hpcl-task-card-percent");
             percent.textProperty().bind(Bindings.createStringBinding(
-                    () -> task.getStatus() == PCLDownloadCenter.Status.CANCELLED ? "已取消"
-                            : (int) Math.floor(Math.max(0, Math.min(1, task.getProgress())) * 100) + " %",
-                    task.progressProperty(), task.statusProperty()));
+                    () -> (int) Math.floor(Math.max(0, Math.min(1, task.getProgress())) * 100) + " %",
+                    task.progressProperty()));
+
+            // Use the normal UI font for text, keeping the numeric face for percentages only.
+            Label cancellation = new Label();
+            cancellation.getStyleClass().add("hpcl-task-status-text");
+            cancellation.setMinWidth(USE_PREF_SIZE);
+            var cancelling = task.statusProperty().isEqualTo(PCLDownloadCenter.Status.CANCELLING);
+            cancellation.textProperty().bind(Bindings.when(cancelling).then("取消中").otherwise("已取消"));
+            cancellation.visibleProperty().bind(cancelling.or(task.statusProperty().isEqualTo(PCLDownloadCenter.Status.CANCELLED)));
+            cancellation.managedProperty().bind(cancellation.visibleProperty());
+            percent.visibleProperty().bind(cancellation.visibleProperty().not());
+            percent.managedProperty().bind(percent.visibleProperty());
 
             Button cancel = new Button();
             cancel.getStyleClass().add("hpcl-task-card-cancel");
             Node closeIcon = SVG.CLOSE.createIcon(12);
             closeIcon.getStyleClass().add("hpcl-task-card-cancel-icon");
             cancel.setGraphic(closeIcon);
+            cancel.disableProperty().bind(cancelling);
             cancel.setTooltip(null);
             cancel.setOnAction(e -> {
                 if (task.isActive()) task.cancel();
                 else PCLDownloadCenter.getInstance().remove(task);
             });
 
-            HBox heading = new HBox(8, name, percent, cancel);
+            HBox heading = new HBox(8, name, percent, cancellation, cancel);
             heading.setAlignment(Pos.CENTER_LEFT);
 
             // A thin progress strip (HPCL affordance) under the heading. PCL

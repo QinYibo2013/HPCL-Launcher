@@ -330,7 +330,6 @@ public final class PCLTheme {
         button.setGraphic(graphic);
         button.setOnAction(e -> action.run());
         attachButtonHover(button);
-        attachPCLButtonPress(button);
         return button;
     }
 
@@ -369,40 +368,30 @@ public final class PCLTheme {
         }
 
         /// Highlights the navigation entry at `index`, or none when negative.
-        /// On change, plays PCL's incoming-title animation (FormMain.xaml.vb
-        /// `PageChangeActual` / `PanTitleInner`): 150ms fade, and a 350ms
-        /// `AniEaseOutBack` slide from -12px with a 200ms delay.
+        /// A single short ease follows the selection. Always settle a previous selection first.
         public void setActive(int index) {
+            if (index == lastActive) return;
             for (int i = 0; i < items.size(); i++) {
-                setNavActive(items.get(i), i == index);
-            }
-            if (index != lastActive) {
-                lastActive = index;
-                if (index >= 0 && index < items.size()) {
-                    playNavSwitch(items.get(index));
+                JFXButton item = items.get(i);
+                setNavActive(item, i == index);
+                Node graphic = item.getGraphic();
+                if (graphic.getProperties().remove("hpcl.nav.anim") instanceof Timeline old) {
+                    old.stop();
+                    graphic.setTranslateX(0);
+                    graphic.setOpacity(1);
+                }
+                if (i == index && !showingInner && AnimationUtils.isAnimationEnabled()) {
+                    graphic.setTranslateX(-3);
+                    graphic.setOpacity(0.8);
+                    Timeline anim = new Timeline(new KeyFrame(Duration.millis(140),
+                            new KeyValue(graphic.translateXProperty(), 0, OUT_WEAK),
+                            new KeyValue(graphic.opacityProperty(), 1, OUT_WEAK)));
+                    graphic.getProperties().put("hpcl.nav.anim", anim);
+                    anim.setOnFinished(e -> graphic.getProperties().remove("hpcl.nav.anim", anim));
+                    anim.play();
                 }
             }
-        }
-
-        private static void playNavSwitch(JFXButton item) {
-            if (!AnimationUtils.isAnimationEnabled()) return;
-            Node graphic = item.getGraphic() != null ? item.getGraphic() : item;
-            // Stop the previous run for this very node: rapid navigation clicks
-            // used to leave several timelines writing translateX/opacity.
-            Object previous = graphic.getProperties().get("hpcl.nav.anim");
-            if (previous instanceof Timeline timeline) timeline.stop();
-            graphic.setTranslateX(-12);
-            graphic.setOpacity(0.35);
-            Timeline anim = new Timeline(
-                    new KeyFrame(Duration.millis(150),
-                            new KeyValue(graphic.opacityProperty(), 1, OUT_WEAK)),
-                    new KeyFrame(Duration.millis(200),
-                            new KeyValue(graphic.translateXProperty(), -12, BACK_MIDDLE)),
-                    new KeyFrame(Duration.millis(550),
-                            new KeyValue(graphic.translateXProperty(), 0, BACK_MIDDLE))
-            );
-            graphic.getProperties().put("hpcl.nav.anim", anim);
-            anim.play();
+            lastActive = index;
         }
 
         private void stopSwitch() {
@@ -412,11 +401,7 @@ public final class PCLTheme {
             }
         }
 
-        /// PCL `PageChangeActual`: swap PanTitleMain -> PanTitleInner. The
-        /// pills fade out in 150ms and slide +12px; the inner layer fades in
-        /// after a 200ms delay (150ms) and slides -16px -> 0 over 350ms with
-        /// `AniEaseOutBack`. A single strongly-referenced Timeline owns the
-        /// whole swap and writes the final state in onFinished.
+        /// Cross-fade the two title layers without sliding the entire row of navigation items.
         public void showInner(String title) {
             String name = title == null ? "" : title;
             if (showingInner) {
@@ -442,29 +427,12 @@ public final class PCLTheme {
                 innerBox.setTranslateX(0);
                 return;
             }
-            // Safe defaults: even if the Timeline is skipped, the sub-page
-            // layer stays visible and the pills stay hidden.
-            innerBox.setOpacity(1);
-            innerBox.setTranslateX(0);
-            navLayer.setOpacity(0);
-            navLayer.setTranslateX(0);
-            switchAnim = new Timeline(
-                    new KeyFrame(Duration.ZERO,
-                            new KeyValue(navLayer.opacityProperty(), 1, OUT_WEAK),
-                            new KeyValue(navLayer.translateXProperty(), 0, IN_WEAK),
-                            new KeyValue(innerBox.opacityProperty(), 0, OUT_WEAK),
-                            new KeyValue(innerBox.translateXProperty(), -16, BACK_MIDDLE)),
-                    new KeyFrame(Duration.millis(150),
-                            new KeyValue(navLayer.opacityProperty(), 0, OUT_WEAK),
-                            new KeyValue(navLayer.translateXProperty(), 12, IN_WEAK)),
-                    new KeyFrame(Duration.millis(200),
-                            new KeyValue(innerBox.opacityProperty(), 0, OUT_WEAK),
-                            new KeyValue(innerBox.translateXProperty(), -16, BACK_MIDDLE)),
-                    new KeyFrame(Duration.millis(350),
-                            new KeyValue(innerBox.opacityProperty(), 1, OUT_WEAK)),
-                    new KeyFrame(Duration.millis(550),
-                            new KeyValue(innerBox.translateXProperty(), 0, BACK_MIDDLE))
-            );
+            innerBox.setOpacity(0);
+            innerBox.setTranslateX(-3);
+            switchAnim = new Timeline(new KeyFrame(Duration.millis(150),
+                    new KeyValue(navLayer.opacityProperty(), 0, OUT_WEAK),
+                    new KeyValue(innerBox.opacityProperty(), 1, OUT_WEAK),
+                    new KeyValue(innerBox.translateXProperty(), 0, OUT_WEAK)));
             switchAnim.setOnFinished(e -> {
                 innerBox.setOpacity(1);
                 innerBox.setTranslateX(0);
@@ -474,8 +442,7 @@ public final class PCLTheme {
             switchAnim.play();
         }
 
-        /// PCL `PageChangeExit`: reverse the swap (150ms fade + -18px slide,
-        /// then a 200ms-delayed 150ms fade and 350ms `AniEaseOutBack(Weak)`).
+        /// Restore the main navigation without moving the row.
         public void showMain() {
             if (!showingInner) return;
             showingInner = false;
@@ -493,24 +460,11 @@ public final class PCLTheme {
                 navLayer.setTranslateX(0);
                 return;
             }
-            // Safe defaults, then PCL `PageChangeExit`: 200ms-delayed 150ms
-            // fade and 350ms AniEaseOutBack(Weak) slide for PanTitleMain.
-            navLayer.setOpacity(1);
-            navLayer.setTranslateX(0);
+            navLayer.setOpacity(0);
             innerBox.setOpacity(0);
             innerBox.setTranslateX(0);
-            switchAnim = new Timeline(
-                    new KeyFrame(Duration.ZERO,
-                            new KeyValue(navLayer.opacityProperty(), 0, OUT_WEAK),
-                            new KeyValue(navLayer.translateXProperty(), 12, BACK_WEAK)),
-                    new KeyFrame(Duration.millis(200),
-                            new KeyValue(navLayer.opacityProperty(), 0, OUT_WEAK),
-                            new KeyValue(navLayer.translateXProperty(), 12, BACK_WEAK)),
-                    new KeyFrame(Duration.millis(350),
-                            new KeyValue(navLayer.opacityProperty(), 1, OUT_WEAK)),
-                    new KeyFrame(Duration.millis(550),
-                            new KeyValue(navLayer.translateXProperty(), 0, BACK_WEAK))
-            );
+            switchAnim = new Timeline(new KeyFrame(Duration.millis(150),
+                    new KeyValue(navLayer.opacityProperty(), 1, OUT_WEAK)));
             switchAnim.setOnFinished(e -> {
                 navLayer.setOpacity(1);
                 navLayer.setTranslateX(0);

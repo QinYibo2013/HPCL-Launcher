@@ -246,7 +246,6 @@ public class MicrosoftAccountLoginPane extends JFXDialogLayout implements Dialog
 
         if (currentStep instanceof Step.StartAuthorizationCodeLogin || currentStep instanceof Step.WaitForOpenBrowser || currentStep instanceof Step.LoginFailed) {
             JFXHyperlink useQrCode = new JFXHyperlink(i18n("account.methods.microsoft.methods.device"));
-            useQrCode.setGraphic(createShareIcon());
             useQrCode.setOnAction(e -> this.step.set(new Step.StartDeviceCodeLogin()));
             linkBox.getChildren().add(useQrCode);
         } else if (currentStep instanceof Step.StartDeviceCodeLogin || currentStep instanceof Step.WaitForScanQrCode) {
@@ -256,26 +255,14 @@ public class MicrosoftAccountLoginPane extends JFXDialogLayout implements Dialog
         }
 
         JFXHyperlink profileLink = new JFXHyperlink(i18n("account.methods.microsoft.profile"));
-        profileLink.setGraphic(createShareIcon());
         profileLink.setExternalLink("https://account.live.com/editprof.aspx");
         JFXHyperlink purchaseLink = new JFXHyperlink(i18n("account.methods.microsoft.purchase"));
-        purchaseLink.setGraphic(createShareIcon());
         purchaseLink.setExternalLink(YggdrasilService.PURCHASE_URL);
 
         linkBox.getChildren().addAll(profileLink, purchaseLink);
         rootContainer.getChildren().add(linkBox);
 
         setBody(rootContainer);
-    }
-
-    /// Use the login links' 16 px graphic slot and theme color without changing other hyperlinks.
-    private static SVGPath createShareIcon() {
-        var icon = new SVGPath();
-        icon.getStyleClass().add("svg");
-        icon.setContent("M0 0Z M16 16Z "
-                + "M8 0.5 L12 4.5 L11 5.5 L8.75 3.25 V10 H7.25 V3.25 L5 5.5 L4 4.5 Z "
-                + "M2 6 H5.5 V7.5 H3.5 V13.5 H12.5 V7.5 H10.5 V6 H14 V15 H2 Z");
-        return icon;
     }
 
     private void cancelAllTasks() {

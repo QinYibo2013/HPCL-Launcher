@@ -45,7 +45,7 @@ import org.jetbrains.annotations.Nullable;
 ///
 /// `StartHeightAnimation` uses a 150ms OutFluent(ExtraStrong) ease for short
 /// distances (<= 800px), otherwise a constant-velocity segment followed by a
-/// deceleration segment. This port animates the body's `maxHeight` (which
+/// deceleration segment. This port animates the viewport's `maxHeight` (which
 /// drives the VBox's layout height) with an equivalent two-phase curve; the
 /// body is clipped so its content does not overflow while collapsing.
 ///
@@ -58,8 +58,8 @@ public class PCLCollapsibleCard extends VBox {
     /// `SwapedHeight - 6 = 34`, so the whole heading row is clickable.
     private static final double HEADER_HEIGHT = 28;
     private static final Insets EXPANDED_PADDING = new Insets(12, 15, 13, 15);
-    /// 12 (top) + 28 (heading) + 0 (bottom) = 40, exactly `SwapedHeight`.
-    private static final Insets SWAPPED_PADDING = new Insets(12, 15, 0, 15);
+    /// Keep the content at its natural height and animate only its visible area.
+    private final StackPane viewport = new StackPane();
 
     private final StackPane titleBar = new StackPane();
     private final HBox titleAccessories = new HBox(8);
@@ -68,8 +68,6 @@ public class PCLCollapsibleCard extends VBox {
     private final Label titleLabel;
 
     private boolean swapped;
-    private boolean heightAnimating;
-    private double naturalHeight = -1;
     private @Nullable Timeline heightAnimation;
     private @Nullable Timeline arrowAnimation;
 
@@ -109,26 +107,15 @@ public class PCLCollapsibleCard extends VBox {
 
         body.getStyleClass().add("hpcl-flow-card-body");
         body.getChildren().setAll(content);
-        body.setMinHeight(0);
-        body.setMaxHeight(Double.MAX_VALUE);
-        // PCL collapses SwapControl to Visibility.Collapsed after the height
-        // animation. Clip the body so content never paints outside the card.
+        body.setMinHeight(USE_PREF_SIZE);
+        viewport.setMinHeight(0);
+        viewport.setAlignment(Pos.TOP_LEFT);
+        viewport.getChildren().add(body);
         Rectangle clip = new Rectangle();
-        clip.widthProperty().bind(body.widthProperty());
-        clip.heightProperty().bind(body.heightProperty());
-        body.setClip(clip);
-        // PCL2's `MyCard` re-measures `SwapControl` whenever `BuildContent()`
-        // appends rows (e.g. the live launch log). Track height changes in
-        // both states so a collapsed card that grows still expands to the
-        // correct height. `measureNaturalHeight()` in `setSwapped` handles
-        // the case where the collapsed body has no live height at all.
-        body.heightProperty().addListener((obs, oldValue, newValue) -> {
-            if (!heightAnimating && newValue.doubleValue() > 0) {
-                naturalHeight = newValue.doubleValue();
-            }
-        });
-
-        getChildren().setAll(titleBar, body);
+        clip.widthProperty().bind(viewport.widthProperty());
+        clip.heightProperty().bind(viewport.heightProperty());
+        viewport.setClip(clip);
+        getChildren().setAll(titleBar, viewport);
     }
 
     /// Puts a small control (e.g. PCL's tip-refresh `MyIconButton`) to the
@@ -156,100 +143,49 @@ public class PCLCollapsibleCard extends VBox {
     /// which applies the collapsed height without a height animation.
     public void setSwapped(boolean value, boolean animate) {
         if (swapped == value) return;
-        // Re-measure BEFORE changing padding/visibility. A collapsed body has
-        // no live height, and content may have grown while collapsed (the
-        // launch log appends rows), so the cached height alone is unreliable.
-        measureNaturalHeight();
-        swapped = value;
-        if (!value) {
-            body.setVisible(true);
-            body.setManaged(true);
-            setPadding(EXPANDED_PADDING);
-        } else {
-            setPadding(SWAPPED_PADDING);
-        }
-        animateHeight(value, animate);
-        animateArrow(value, animate);
-    }
-
-    /// Recomputes the body's natural height from its current content, without
-    /// relying on the live layout height (which is 0 while collapsed).
-    private void measureNaturalHeight() {
-        if (heightAnimating) return;
-        double width = body.getWidth();
-        if (width <= 0) width = getWidth() - getPadding().getLeft() - getPadding().getRight();
-        if (width <= 0) width = 400;
-        double h = body.prefHeight(width);
-        if (h > 0) naturalHeight = h;
-        else if (naturalHeight <= 0) naturalHeight = Math.max(body.getHeight(), 20);
-    }
-
-    private void animateHeight(boolean collapse, boolean animate) {
-        // A previous animation may have been interrupted (rapid clicks). Stop
-        // it and clear the guard flag, otherwise `heightAnimating` would stay
-        // true forever and freeze all future height tracking.
+        // stop() rewinds a Timeline. Capture the rendered frame before reversing.
+        double from = viewport.isManaged() ? viewport.getHeight() : 0;
+        double rotation = arrow.getRotate();
         if (heightAnimation != null) {
             heightAnimation.stop();
             heightAnimation = null;
         }
-        heightAnimating = false;
-        // PCL2 `StartHeightAnimation` starts from `PreviousHeight`, so an
-        // interrupted animation continues smoothly instead of snapping.
-        double from = Math.max(0, Math.min(naturalHeight, body.getHeight()));
-        double to = collapse ? 0 : naturalHeight;
-        body.setMaxHeight(from);
-        if (!animate || !AnimationUtils.isAnimationEnabled()) {
-            body.setMaxHeight(to);
-            finishHeight(collapse);
+        if (arrowAnimation != null) {
+            arrowAnimation.stop();
+            arrowAnimation = null;
+        }
+        swapped = value;
+        viewport.setManaged(true);
+        viewport.setVisible(true);
+        double width = getWidth() - snappedLeftInset() - snappedRightInset();
+        double to = value ? 0 : body.prefHeight(width > 0 ? width : -1);
+        double angle = value ? 0 : 180;
+        if (!animate || !AnimationUtils.isAnimationEnabled() || getScene() == null) {
+            arrow.setRotate(angle);
+            finishHeight();
             return;
         }
-        double distance = Math.abs(to - from);
-        heightAnimating = true;
-        Timeline timeline;
-        if (distance <= 800) {
-            // PCL: AaHeight(Delta, 150, , AniEaseOutFluent(ExtraStrong)).
-            timeline = new Timeline(
-                    new KeyFrame(Duration.ZERO,
-                            new KeyValue(body.maxHeightProperty(), from, PCLTheme.OUT_EXTRA_STRONG)),
-                    new KeyFrame(Duration.millis(150),
-                            new KeyValue(body.maxHeightProperty(), to, PCLTheme.OUT_EXTRA_STRONG)));
-        } else {
-            // PCL: a constant-velocity segment then a deceleration segment.
-            double mid = from + (to - from) * 0.6;
-            timeline = new Timeline(
-                    new KeyFrame(Duration.ZERO,
-                            new KeyValue(body.maxHeightProperty(), from, javafx.animation.Interpolator.LINEAR)),
-                    new KeyFrame(Duration.millis(100),
-                            new KeyValue(body.maxHeightProperty(), mid, javafx.animation.Interpolator.LINEAR)),
-                    new KeyFrame(Duration.millis(300),
-                            new KeyValue(body.maxHeightProperty(), to, PCLTheme.OUT_EXTRA_STRONG)));
-        }
-        timeline.setOnFinished(e -> finishHeight(collapse));
-        heightAnimation = timeline;
-        timeline.play();
-    }
 
-    private void finishHeight(boolean collapse) {
-        heightAnimating = false;
-        if (collapse) {
-            // PCL: SwapControl.Visibility = Collapsed once the height is 40.
-            body.setVisible(false);
-            body.setManaged(false);
-        } else {
-            body.setMaxHeight(Double.MAX_VALUE);
-        }
-    }
-
-    private void animateArrow(boolean collapse, boolean animate) {
-        if (arrowAnimation != null) arrowAnimation.stop();
-        double target = collapse ? 0 : 180;
-        if (!animate || !AnimationUtils.isAnimationEnabled()) {
-            arrow.setRotate(target);
-            return;
-        }
-        // PCL: AaRotateTransform(..., 250, , AniEaseOutFluent(ExtraStrong)).
+        viewport.setMaxHeight(from);
+        arrow.setRotate(rotation);
+        double duration = Math.abs(to - from) <= 800 ? 150 : 300;
+        heightAnimation = new Timeline(new KeyFrame(Duration.millis(duration),
+                new KeyValue(viewport.maxHeightProperty(), to, PCLTheme.OUT_EXTRA_STRONG)));
+        heightAnimation.setOnFinished(e -> {
+            if (e.getSource() == heightAnimation) finishHeight();
+        });
         arrowAnimation = new Timeline(new KeyFrame(Duration.millis(250),
-                new KeyValue(arrow.rotateProperty(), target, PCLTheme.OUT_EXTRA_STRONG)));
+                new KeyValue(arrow.rotateProperty(), angle, PCLTheme.OUT_EXTRA_STRONG)));
+        arrowAnimation.setOnFinished(e -> arrowAnimation = null);
+        heightAnimation.play();
         arrowAnimation.play();
+    }
+
+    /// The terminal frame and the final layout occupy exactly the same space.
+    private void finishHeight() {
+        heightAnimation = null;
+        viewport.setMaxHeight(swapped ? 0 : Double.MAX_VALUE);
+        viewport.setVisible(!swapped);
+        viewport.setManaged(!swapped);
     }
 }

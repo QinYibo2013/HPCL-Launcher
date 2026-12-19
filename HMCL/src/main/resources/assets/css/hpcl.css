@@ -664,7 +664,7 @@
 .launch-pane > .jfx-button.launch-button,
 .jfx-button.hpcl-launch-button {
     -fx-max-width: 10000;
-    -fx-background-color: -hpcl-button-gradient;
+    -fx-background-color: -hpcl-c3;
     /* PCL2 BtnLaunch is one 54px button with all four corners rounded;
        HMCL's split arrow button is no longer rendered. */
     -fx-background-radius: 6;
@@ -674,7 +674,7 @@
 
 .launch-pane > .jfx-button.launch-button:hover,
 .jfx-button.hpcl-launch-button:hover {
-    -fx-background-color: -hpcl-button-gradient-hover;
+    -fx-background-color: derive(-hpcl-c3, -8%);
 }
 
 .launch-pane > .jfx-button.menu-button,
@@ -1445,6 +1445,12 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-font-weight: bold;
     -fx-text-fill: -hpcl-c3;
     -fx-font-family: -hpcl-mono-typeface;
+}
+.hpcl-task-status-text {
+    -fx-text-fill: -hpcl-c3;
+    -fx-font-family: -hpcl-typeface;
+    -fx-font-weight: bold;
+    -fx-font-size: 13px;
 }
 .hpcl-task-card-cancel {
     -fx-background-color: transparent;

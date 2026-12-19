@@ -53,8 +53,15 @@ public class InputDialogPane extends JFXDialogLayout implements DialogAware {
     public InputDialogPane(String text, String initialValue, FutureCallback<String> onResult) {
         textField = new JFXTextField(initialValue);
 
-        this.setHeading(new HBox(new Label(text)));
-        this.setBody(new VBox(textField));
+        Label heading = new Label(text);
+        heading.setWrapText(true);
+        heading.setMinWidth(0);
+        setHeading(heading);
+
+        // JFXTextField renders its validation message outside the input's bounds.
+        VBox fieldBox = new VBox(textField);
+        fieldBox.setPadding(new Insets(14, 0, 32, 0));
+        setBody(fieldBox);
 
         lblCreationWarning = new Label();
         lblCreationWarning.setPadding(new Insets(0, 5, 0, 0));
@@ -68,7 +75,11 @@ public class InputDialogPane extends JFXDialogLayout implements DialogAware {
         JFXButton cancelButton = new JFXButton(i18n("button.cancel"));
         cancelButton.getStyleClass().add("dialog-cancel");
 
-        this.setActions(lblCreationWarning, acceptPane, cancelButton);
+        lblCreationWarning.setWrapText(true);
+        lblCreationWarning.setMinWidth(0);
+        HBox actions = new HBox(12, acceptPane, cancelButton);
+        actions.setMinWidth(USE_PREF_SIZE);
+        setActions(lblCreationWarning, actions);
 
         cancelButton.setOnAction(e -> fireEvent(new DialogCloseEvent()));
         acceptButton.setOnAction(e -> {
