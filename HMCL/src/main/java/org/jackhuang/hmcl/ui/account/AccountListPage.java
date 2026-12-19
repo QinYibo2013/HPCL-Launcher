@@ -30,11 +30,15 @@ import javafx.beans.value.ObservableValue;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Group;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Skin;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Rectangle;
 import org.jackhuang.hmcl.auth.Account;
 import org.jackhuang.hmcl.auth.authlibinjector.AuthlibInjectorServer;
 import org.jackhuang.hmcl.setting.Accounts;
@@ -118,6 +122,24 @@ public final class AccountListPage extends DecoratorAnimatedPage implements Deco
         private final ObservableList<AdvancedListItem> authServerItems;
         private ChangeListener<Boolean> holder;
 
+        /// Four local tiles in the same slot as the other account provider icons.
+        private static Group microsoftLogo() {
+            double size = AdvancedListItem.LEFT_ICON_SIZE;
+            double side = (size - 2) / 2;
+            Group logo = new Group();
+            String[] colors = {"#F25022", "#7FBA00", "#00A4EF", "#FFB900"};
+            for (int i = 0; i < colors.length; i++) {
+                Rectangle tile = new Rectangle(side, side, Color.web(colors[i]));
+                tile.setX((i % 2) * (size - side));
+                tile.setY((i / 2) * (size - side));
+                logo.getChildren().add(tile);
+            }
+            logo.setMouseTransparent(true);
+            AdvancedListItem.setMargin(logo, AdvancedListItem.LEFT_ICON_MARGIN);
+            AdvancedListItem.setAlignment(logo, Pos.CENTER);
+            return logo;
+        }
+
         public AccountListPageSkin(AccountListPage skinnable) {
             super(skinnable);
 
@@ -130,7 +152,7 @@ public final class AccountListPage extends DecoratorAnimatedPage implements Deco
                     AdvancedListItem microsoftItem = new AdvancedListItem();
                     microsoftItem.getStyleClass().add("navigation-drawer-item");
                     microsoftItem.setTitle(i18n("account.methods.microsoft"));
-                    microsoftItem.setLeftIcon(SVG.MICROSOFT);
+                    microsoftItem.setLeftGraphic(microsoftLogo());
                     microsoftItem.setOnAction(e -> {
                         if (SettingsManager.isUserGameAccountsReadOnly()) {
                             confirmOverwriteUserAccounts(() -> Controllers.dialog(new MicrosoftAccountLoginPane()));

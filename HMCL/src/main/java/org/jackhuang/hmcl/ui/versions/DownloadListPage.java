@@ -262,6 +262,7 @@ public class DownloadListPage extends Control implements TransitionPane.Cacheabl
             };
 
             BorderPane pane = new BorderPane();
+            pane.setPadding(new Insets(10, 10, 0, 10));
 
             GridPane searchPane = new GridPane();
             searchPane.getStyleClass().addAll("card");
@@ -274,7 +275,7 @@ public class DownloadListPage extends Control implements TransitionPane.Cacheabl
             noticePane.managedProperty().bind(control.notice.isNotEmpty());
             topBox.getChildren().setAll(noticePane, searchPane);
             pane.setTop(topBox);
-            BorderPane.setMargin(topBox, new Insets(10, 10, 0, 10));
+            BorderPane.setMargin(topBox, new Insets(0, 0, 8, 0));
 
             ColumnConstraints nameColumn = new ColumnConstraints();
             nameColumn.setMinWidth(USE_PREF_SIZE);
@@ -552,14 +553,13 @@ public class DownloadListPage extends Control implements TransitionPane.Cacheabl
                     }
                 });
 
+                listView.setStyle("-fx-padding: 0;");
                 spinnerPane.setContent(listView);
                 Bindings.bindContent(listView.getItems(), getSkinnable().items);
                 listView.setSelectionModel(new NoneMultipleSelectionModel<>());
                 // ListViewBehavior would consume ESC pressed event, preventing us from handling it, so we ignore it here
                 ignoreEvent(listView, KeyEvent.KEY_PRESSED, e -> e.getCode() == KeyCode.ESCAPE);
                 listView.setCellFactory(x -> new ListCell<>() {
-                    private static final Insets PADDING = new Insets(9, 9, 0, 9);
-
                     private final RipplerContainer graphic;
                     private final StackPane wrapper = new StackPane();
 
@@ -567,8 +567,6 @@ public class DownloadListPage extends Control implements TransitionPane.Cacheabl
                     private final ImageContainer imageContainer = new ImageContainer(40);
 
                     {
-                        setPadding(PADDING);
-
                         HBox container = new HBox(8);
                         container.setPadding(new Insets(8));
                         container.setCursor(Cursor.HAND);

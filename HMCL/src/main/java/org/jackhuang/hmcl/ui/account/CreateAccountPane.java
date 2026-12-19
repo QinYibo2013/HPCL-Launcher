@@ -142,7 +142,7 @@ public class CreateAccountPane extends JFXDialogLayout implements DialogAware {
             btnCancel.setOnAction(e -> onCancel());
             onEscPressed(this, btnCancel::fire);
 
-            actions = new HBox(spinner, btnCancel);
+            actions = new HBox(12, spinner, btnCancel);
             actions.setAlignment(Pos.CENTER_RIGHT);
 
             setActions(lblErrorMessage, actions);
@@ -462,8 +462,14 @@ public class CreateAccountPane extends JFXDialogLayout implements DialogAware {
             }
 
             if (factory instanceof OfflineAccountFactory) {
-                txtUsername.setPromptText(i18n("account.methods.offline.name.special_characters"));
-                FXUtils.installFastTooltip(txtUsername, i18n("account.methods.offline.name.special_characters"));
+                Label nameHint = new Label(i18n("account.methods.offline.name.special_characters"));
+                nameHint.getStyleClass().add("subtitle-label");
+                nameHint.setWrapText(true);
+                nameHint.setMinWidth(0);
+                // JFXTextField paints its validator below the input, outside the grid row.
+                GridPane.setMargin(nameHint, new Insets(10, 0, 0, 0));
+                add(nameHint, 1, rowIndex++);
+                txtUsername.setAccessibleHelp(nameHint.getText());
 
                 JFXHyperlink purchaseLink = new JFXHyperlink(i18n("account.methods.microsoft.purchase"));
                 purchaseLink.setExternalLink(YggdrasilService.PURCHASE_URL);
@@ -479,6 +485,7 @@ public class CreateAccountPane extends JFXDialogLayout implements DialogAware {
                 advancedButton.setText(i18n("settings.advanced"));
                 GridPane.setColumnSpan(box, 2);
                 add(box, 0, rowIndex);
+                setPadding(new Insets(0, 0, 12, 0));
 
                 rowIndex++;
 
