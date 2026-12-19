@@ -21,6 +21,9 @@ import org.jackhuang.hmcl.setting.GameDirectoryManager;
 
 import com.jfoenix.controls.JFXButton;
 import javafx.application.Platform;
+import javafx.stage.FileChooser;
+import org.jackhuang.hmcl.util.platform.OperatingSystem;
+import org.jetbrains.annotations.Nullable;
 import org.jackhuang.hmcl.auth.Account;
 import org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount;
 import org.jackhuang.hmcl.download.DefaultDependencyManager;
@@ -242,10 +245,43 @@ public final class Versions {
         }
     }
 
-    @SafeVarargs
-    public static void generateLaunchScript(HMCLGameRepository repository, String id, Consumer<LauncherHelper>... injecters) {
-        // Raw scripts embed credentials and would replay them without a new ownership check.
-        Controllers.dialog(i18n("hpcl.login.script"), i18n("version.launch_script"), MessageDialogPane.MessageType.INFO);
+    /// Export a shortcut to the authenticated launcher.
+    public static void generateLaunchScript(HMCLGameRepository repository, String id) {
+        saveShortcut(repository, id, null);
+    }
+
+    /// Use the native chooser for scripts, including quick play for a specific world.
+    private static void saveShortcut(HMCLGameRepository repository, String id, @Nullable String world) {
+        if (!checkVersionForLaunching(repository, id)) return;
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle(i18n("version.launch_script.save"));
+        if (Files.isDirectory(repository.getRunDirectory(id)))
+            chooser.setInitialDirectory(repository.getRunDirectory(id).toFile());
+        String ext = switch (OperatingSystem.CURRENT_OS) {
+            case WINDOWS -> "bat";
+            case MACOS -> "command";
+            default -> "sh";
+        };
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(i18n("extension." + ext), "*." + ext));
+        if (OperatingSystem.CURRENT_OS == OperatingSystem.MACOS)
+            chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(i18n("extension.sh"), "*.sh"));
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(i18n("extension.ps1"), "*.ps1"));
+        chooser.setSelectedExtensionFilter(chooser.getExtensionFilters().get(0));
+        chooser.setInitialFileName(id);
+        var chosen = chooser.showSaveDialog(Controllers.getStage());
+        if (chosen == null) return;
+        Path file = chosen.toPath();
+        String suffix = chooser.getSelectedExtensionFilter().getExtensions().get(0).substring(1);
+        String typed = FileUtils.getExtension(file).toLowerCase(java.util.Locale.ROOT);
+        boolean shell = OperatingSystem.CURRENT_OS != OperatingSystem.WINDOWS && List.of("sh", "bash", "command").contains(typed);
+        if (!shell && !typed.equals("ps1") && !typed.equals(ext))
+            file = file.resolveSibling(file.getFileName() + suffix);
+        try {
+            new LaunchShortcut(repository.getGameDirectory().getId(), id, world).save(file);
+            Controllers.dialog(i18n("version.launch_script.success", file.toAbsolutePath()));
+        } catch (IOException | IllegalArgumentException failure) {
+            Controllers.dialog(failure.toString(), i18n("version.launch_script.failed"), MessageDialogPane.MessageType.ERROR);
+        }
     }
 
     @SafeVarargs
@@ -271,8 +307,7 @@ public final class Versions {
     }
 
     public static void generateLaunchScriptForQuickEnterWorld(HMCLGameRepository repository, String id, String worldFolderName) {
-        generateLaunchScript(repository, id, launcherHelper ->
-                launcherHelper.setQuickPlayOption(new QuickPlayOption.SinglePlayer(worldFolderName)));
+        saveShortcut(repository, id, worldFolderName);
     }
 
     private static boolean checkVersionForLaunching(HMCLGameRepository repository, String id) {

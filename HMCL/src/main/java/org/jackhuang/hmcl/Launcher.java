@@ -151,6 +151,9 @@ public final class Launcher extends Application {
                 HPCLUpdateManager.init();
 
                 primaryStage.show();
+                String target = getParameters().getNamed().get("hpcl-launch");
+                if (target != null)
+                    Platform.runLater(() -> org.jackhuang.hmcl.game.LaunchShortcut.open(target));
 
                 // Dev-only hook for UI verification under Xvfb: jump straight
                 // to a page without relying on mouse events (a bare X server

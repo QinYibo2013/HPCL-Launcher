@@ -38,7 +38,13 @@ val isOfficial = JenkinsUtils.IS_ON_CI || GitHubActionUtils.IS_ON_OFFICIAL_REPO
 val versionType = System.getenv("VERSION_TYPE") ?: if (isOfficial) "nightly" else "dev"
 val versionRoot = System.getenv("VERSION_ROOT") ?: projectConfig.getProperty("versionRoot") ?: "3"
 
-val microsoftAuthId = System.getenv("HPCL_BUILD_MICROSOFT_CLIENT_ID") ?: ""
+// Use a protected build variable or a private file outside the checkout.
+val microsoftAuthId = (System.getenv("HPCL_BUILD_MICROSOFT_CLIENT_ID")
+    ?: System.getenv("HPCL_MICROSOFT_CLIENT_ID_FILE")?.let { Files.readString(file(it).toPath()) }
+    ?: "").trim()
+require(microsoftAuthId.isEmpty() || microsoftAuthId.matches(Regex("(?i)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"))) {
+    "Expected a Microsoft public client ID in UUID format"
+}
 val curseForgeApiKey = System.getenv("CURSEFORGE_API_KEY") ?: ""
 
 val launcherExe = System.getenv("HMCL_LAUNCHER_EXE") ?: ""
