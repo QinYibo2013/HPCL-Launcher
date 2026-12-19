@@ -489,6 +489,11 @@ public final class PCLDownloadCenter {
 
     /// `LoaderTaskbarProgressRefresh` + `PageSpeedLeft.Watcher`.
     private void refresh() {
+        // Bound progress can advance between task start and finish events.
+        // Sample it on the existing FX timer without adding per-file listeners.
+        for (DownloadTask task : tasks) {
+            if (task.isActive()) task.recompute();
+        }
         double raw = rawProgress();
         double shown = smoothedProgress.get();
         // Never snap to 100 % while any loader is still active.

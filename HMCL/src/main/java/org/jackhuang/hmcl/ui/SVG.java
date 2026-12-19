@@ -170,6 +170,15 @@ public enum SVG {
         return path;
     }
 
+    /// Scale like a regular icon, but expose only the painted path for optical centering.
+    public SVGPath createUnpaddedIcon(double size) {
+        var path = new SVGPath();
+        path.getStyleClass().add("svg");
+        path.setContent(rawPath);
+        setSize(path, size);
+        return path;
+    }
+
     public SVGContainer createIcon(double size) {
         return new SVGContainer(this, size);
     }

@@ -1421,7 +1421,8 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-background-color: linear-gradient(to right,
         rgba(222, 236, 253, 0) 0%, -hpcl-c3 2%, -hpcl-c3 98%, rgba(222, 236, 253, 0) 100%);
 }
-.hpcl-task-stat-value {
+.hpcl-task-total-percent { -fx-fill: -hpcl-ink; }
+.hpcl-task-stat-value, .hpcl-task-total-percent {
     -fx-text-fill: -hpcl-ink;
     -fx-font-size: 20px;
     -fx-font-family: -hpcl-typeface;
@@ -1524,8 +1525,8 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-font-family: -hpcl-typeface;
 }
 .hpcl-task-empty-button {
-    -fx-background-color: -hpcl-button-gradient;
-    -fx-text-fill: #FFFFFF;
+    -fx-background-color: -monet-primary;
+    -fx-text-fill: -monet-on-primary;
     -fx-font-size: 13px;
     -fx-font-weight: bold;
     -fx-background-radius: 5;
@@ -1533,7 +1534,12 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-cursor: hand;
     -fx-font-family: -hpcl-typeface;
 }
-.hpcl-task-empty-button:hover { -fx-background-color: -hpcl-button-gradient-hover; }
+.hpcl-task-empty-button:hover {
+    -fx-background-color: ladder(-monet-on-primary, derive(-monet-primary, 8%) 0%, derive(-monet-primary, -8%) 100%);
+}
+.hpcl-task-empty-button:armed, .hpcl-task-empty-button:pressed {
+    -fx-background-color: ladder(-monet-on-primary, derive(-monet-primary, 16%) 0%, derive(-monet-primary, -16%) 100%);
+}
 
 /* ================================================================== *
  * PCL2 title-bar theme texture (FormMain.xaml `ImgTitle`)              *
@@ -1985,10 +1991,33 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
    pinned near the bottom (Padding 30,0,30,15 in PCL2). */
 .launch-pane > .jfx-button .hpcl-launch-graphic { -fx-padding: 0; }
 
+.jfx-dialog-layout.hpcl-success-dialog {
+    -fx-background-color: -monet-surface-container-lowest;
+    -fx-effect: dropshadow(gaussian, -monet-primary-transparent-50, 20, 0.2, 0, 4);
+}
 .hpcl-success-badge {
-    -fx-background-color: #dcf6e9;
+    -fx-background-color: -monet-surface-container-highest;
     -fx-background-radius: 20;
     -fx-padding: 8;
 }
-.hpcl-success-badge .svg { -fx-fill: #18805a; }
-.hpcl-success-dialog .jfx-layout-heading { -fx-border-color: transparent transparent #bde7d3 transparent; }
+.hpcl-success-badge .svg { -fx-fill: -monet-primary; }
+.jfx-dialog-layout.hpcl-success-dialog .jfx-layout-heading {
+    -fx-border-color: transparent transparent -monet-outline-variant transparent;
+}
+.jfx-dialog-layout.hpcl-success-dialog .jfx-layout-heading .label { -fx-text-fill: -monet-primary; }
+.hpcl-success-dialog .jfx-layout-body .text { -fx-fill: -monet-inverse-surface; }
+.hpcl-success-dialog .jfx-layout-actions .dialog-accept {
+    -fx-border-color: -monet-primary;
+    -fx-text-fill: -monet-primary;
+    -fx-background-color: -monet-surface-container-low;
+    -fx-focus-color: -monet-primary;
+    -fx-faint-focus-color: -monet-primary-transparent-50;
+}
+.hpcl-success-dialog .jfx-layout-actions .dialog-accept:hover {
+    -fx-border-color: -monet-primary;
+    -fx-background-color: -monet-surface-container-high;
+}
+.hpcl-success-dialog .jfx-layout-actions .dialog-accept:armed {
+    -fx-background-color: -monet-surface-container-highest;
+}
+.hpcl-success-dialog .dialog-accept .jfx-rippler { -jfx-rippler-fill: -monet-primary-transparent-50; }

@@ -36,6 +36,8 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Rectangle;
+import javafx.scene.text.Text;
+import javafx.scene.text.TextBoundsType;
 import org.jackhuang.hmcl.ui.Controllers;
 import org.jackhuang.hmcl.ui.SVG;
 import org.jackhuang.hmcl.ui.decorator.DecoratorPage;
@@ -93,7 +95,12 @@ public final class PCLDownloadTaskPage extends BorderPane implements DecoratorPa
         Region gap3 = spacer(0.6);
         Region bottom = spacer(1);
 
-        Label progress = statValue();
+        Text progress = new Text();
+        progress.getStyleClass().add("hpcl-task-total-percent");
+        progress.setBoundsType(TextBoundsType.VISUAL);
+        StackPane progressRow = new StackPane(progress);
+        progressRow.setPadding(new Insets(2, 0, 0, 0));
+        progressRow.setSnapToPixel(false);
         progress.textProperty().bind(Bindings.createStringBinding(
                 () -> formatPercent(center.getSmoothedProgress()),
                 center.smoothedProgressProperty()));
@@ -111,7 +118,7 @@ public final class PCLDownloadTaskPage extends BorderPane implements DecoratorPa
 
         box.getChildren().setAll(
                 top,
-                statTitle("总进度"), statSplit(), progress,
+                statTitle("总进度"), statSplit(), progressRow,
                 gap1,
                 statTitle("下载速度"), statSplit(), speed,
                 gap2,
@@ -256,7 +263,7 @@ public final class PCLDownloadTaskPage extends BorderPane implements DecoratorPa
         private final PCLDownloadCenter.DownloadTask task;
         private final VBox rows = new VBox();
         private final Map<PCLDownloadCenter.SubTask, Node> rowNodes = new HashMap<>();
-        private final javafx.scene.text.Text percent = new javafx.scene.text.Text();
+        private final Text percent = new Text();
         private final Rectangle fill = new Rectangle(0, 4);
         private final StackPane track = new StackPane();
         private final Label errorLabel = new Label();
@@ -270,7 +277,13 @@ public final class PCLDownloadTaskPage extends BorderPane implements DecoratorPa
             Label name = new Label();
             name.textProperty().bind(task.titleProperty());
             name.getStyleClass().add("hpcl-task-card-title");
+            name.setMinWidth(0);
+            name.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(name, Priority.ALWAYS);
 
+            // Measure the complete glyphs, including any overhang of the percent sign.
+            // One non-resizable text run keeps the digits and sign on the same baseline.
+            percent.setBoundsType(TextBoundsType.VISUAL);
             percent.getStyleClass().add("hpcl-task-card-percent");
             percent.textProperty().bind(Bindings.createStringBinding(
                     () -> task.getStatus() == PCLDownloadCenter.Status.CANCELLED ? "已取消"
@@ -288,9 +301,7 @@ public final class PCLDownloadTaskPage extends BorderPane implements DecoratorPa
                 else PCLDownloadCenter.getInstance().remove(task);
             });
 
-            Region spring = new Region();
-            HBox.setHgrow(spring, Priority.ALWAYS);
-            HBox heading = new HBox(8, name, spring, percent, cancel);
+            HBox heading = new HBox(8, name, percent, cancel);
             heading.setAlignment(Pos.CENTER_LEFT);
 
             // A thin progress strip (HPCL affordance) under the heading. PCL

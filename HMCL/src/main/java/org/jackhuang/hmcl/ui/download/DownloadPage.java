@@ -115,11 +115,7 @@ public class DownloadPage extends DecoratorAnimatedPage implements DecoratorPage
 
         tab.select(newGameTab);
 
-        // PCL2 `PageDownloadLeft.xaml`: `ItemInstall` (原版游戏) stands alone
-        // at the top with NO category header, then a small 12px "社区资源"
-        // label (Margin 13,20,5,4, Opacity .6) groups Mod / 整合包 / 数据包 /
-        // 资源包 / 光影包. HPCL keeps the world tab and a task entry so every
-        // real feature stays reachable, but follows the same grouping.
+        // Keep only download sources here. The floating ball opens active task details.
         AdvancedListBox sideBar = new AdvancedListBox()
                 .addNavigationDrawerTab(tab, newGameTab, i18n("game"), SVG.STADIA_CONTROLLER, SVG.STADIA_CONTROLLER_FILL)
                 .startPCLCategory("社区资源")
@@ -127,13 +123,7 @@ public class DownloadPage extends DecoratorAnimatedPage implements DecoratorPage
                 .addNavigationDrawerTab(tab, modpackTab, i18n("modpack"), SVG.PACKAGE2, SVG.PACKAGE2_FILL)
                 .addNavigationDrawerTab(tab, resourcePackTab, i18n("resourcepack"), SVG.TEXTURE)
                 .addNavigationDrawerTab(tab, shaderTab, i18n("download.shader"), SVG.WB_SUNNY, SVG.WB_SUNNY_FILL)
-                .addNavigationDrawerTab(tab, worldTab, i18n("world"), SVG.PUBLIC)
-                // PCL2 opens TaskManager from the download ball; HPCL also
-                // keeps a permanent entry here so the list is discoverable
-                // when no download is currently running.
-                .startPCLCategory("下载任务")
-                .addNavigationDrawerItem("查看进度", SVG.DOWNLOAD,
-                        () -> Controllers.navigate(Controllers.getDownloadTaskPage()));
+                .addNavigationDrawerTab(tab, worldTab, i18n("world"), SVG.PUBLIC);
         FXUtils.setLimitWidth(sideBar, 200);
         getLeft().getStyleClass().add("hpcl-download-sidebar");
         setLeft(sideBar);

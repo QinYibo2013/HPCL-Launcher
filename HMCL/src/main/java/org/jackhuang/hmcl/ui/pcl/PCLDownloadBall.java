@@ -24,7 +24,6 @@ import javafx.beans.binding.Bindings;
 import javafx.beans.property.DoubleProperty;
 import javafx.beans.property.SimpleDoubleProperty;
 import javafx.geometry.Pos;
-import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
@@ -61,7 +60,7 @@ public final class PCLDownloadBall extends HBox {
     private final PCLDownloadCenter center = PCLDownloadCenter.getInstance();
     private final StackPane ballLayer = new StackPane();
     private final Pane discPane = new Pane();
-    private final Circle disc = new Circle(20, 20, 20);
+    private final Circle disc = new Circle(SIZE / 2, SIZE / 2, SIZE / 2);
     private final Rectangle progressFill = new Rectangle(0, SIZE, SIZE, 0);
     private final Label speedChip = new Label();
     private final DoubleProperty hoverMix = new SimpleDoubleProperty(0);
@@ -101,13 +100,16 @@ public final class PCLDownloadBall extends HBox {
         // instead of a translucent white progress overlay. Use the explicit
         // RGBA equivalent.
         progressFill.setFill(Color.rgb(255, 255, 255, 0.184));
-        progressFill.setClip(new Circle(20, 20, 20));
+        progressFill.setClip(new Circle(disc.getCenterX(), disc.getCenterY(), disc.getRadius()));
         progressFill.getStyleClass().add("hpcl-download-ball-fill");
 
-        Node glyph = SVG.DOWNLOAD.createIcon(20);
+        var glyph = SVG.DOWNLOAD.createUnpaddedIcon(20);
         glyph.getStyleClass().add("hpcl-download-ball-glyph");
-        glyph.setLayoutX(10);
-        glyph.setLayoutY(10);
+        // Scale and press animations pivot about layout bounds. Align the combined
+        // arrow and underline, independently of the speed label and SVG view box.
+        var bounds = glyph.getLayoutBounds();
+        glyph.setLayoutX(disc.getCenterX() - bounds.getCenterX());
+        glyph.setLayoutY(disc.getCenterY() - bounds.getCenterY());
         glyph.setMouseTransparent(true);
 
         discPane.getChildren().setAll(disc, progressFill, glyph);
@@ -147,11 +149,12 @@ public final class PCLDownloadBall extends HBox {
         center.speedProperty().addListener((o, ov, nv) -> onSpeed(nv.longValue()));
         center.activeProperty().addListener((o, ov, nv) -> showRefresh());
         center.getTasks().addListener((javafx.collections.ListChangeListener<PCLDownloadCenter.DownloadTask>) c -> {
-            if (c.next() && c.wasAdded()) PCLTheme.playRibble(ballLayer, 20);
+            if (c.next() && c.wasAdded()) PCLTheme.playRibble(ballLayer, disc.getRadius());
         });
         applyProgress(center.getSmoothedProgress());
 
         installInteraction();
+        showRefresh();
     }
 
     // ------------------------------------------------------------------ //
@@ -178,9 +181,8 @@ public final class PCLDownloadBall extends HBox {
     }
 
     public void showRefresh() {
-        boolean shouldShow = (testMode || center.isActive() || center.getSpeed() > 0)
-                && !taskPageVisible;
-        setShow(shouldShow);
+        // Global speed samples may arrive after the last download has stopped.
+        setShow((testMode || center.isActive()) && !taskPageVisible);
     }
 
     private void setShow(boolean value) {
@@ -254,7 +256,6 @@ public final class PCLDownloadBall extends HBox {
         boolean has = bytesPerSecond > 0 || testMode;
         speedChip.setVisible(has);
         speedChip.setManaged(has);
-        if (!showing && has && !taskPageVisible) showRefresh();
     }
 
     // ------------------------------------------------------------------ //
