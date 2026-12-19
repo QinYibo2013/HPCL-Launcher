@@ -23,6 +23,7 @@ import javafx.scene.Node;
 import javafx.scene.control.ButtonBase;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
@@ -64,37 +65,43 @@ public final class MessageDialogPane extends HBox {
         }
     }
 
-    private final HBox actions;
+    /// Keep button order and wrap whole actions when their preferred widths no longer fit.
+    private final FlowPane actions;
 
     private @Nullable ButtonBase cancelButton;
     private boolean closing;
 
     public MessageDialogPane(@NotNull String text, @Nullable String title, @NotNull MessageType type) {
-        this.setSpacing(16);
-        // PCL2 MyMsg*.xaml: MinWidth="400" with a 25px outer Margin.
-        setMinWidth(420);
-        this.getStyleClass().add("jfx-dialog-layout");
+        getStyleClass().addAll("jfx-dialog-layout", "hpcl-message-dialog");
         // PCL2 MyMsgText/Select/Input have NO leading 40px icon. Warnings are
         // signalled by IsWarn: a red title, a red primary button and a dark
         // red scrim. Map HMCL's error/warning message types onto that state.
         if (type == MessageType.ERROR || type == MessageType.WARNING) {
             getStyleClass().add("hpcl-msg-warn");
+        } else {
+            getStyleClass().add("hpcl-themed-message");
         }
         // Mark so DialogUtils does not play the entrance animation twice.
         getProperties().put("hpcl.dialog.animated", Boolean.TRUE);
 
-        VBox vbox = new VBox();
+        VBox vbox = new VBox(14);
+        vbox.setMinWidth(0);
         HBox.setHgrow(vbox, Priority.ALWAYS);
         {
             StackPane titlePane = new StackPane();
             titlePane.getStyleClass().addAll("jfx-layout-heading", "title");
             Label heading = new Label(title != null ? title : type.getDisplayName());
+            heading.setWrapText(true);
+            heading.setMinWidth(0);
+            titlePane.setMinWidth(0);
             // Keyed on the message type only: matching the localised text broke as
             // soon as the wording changed.
             if (type == MessageType.SUCCESS) {
                 getStyleClass().add("hpcl-success-dialog");
                 var badge = new StackPane(type.getIcon().createIcon(22));
                 badge.getStyleClass().add("hpcl-success-badge");
+                badge.setMinSize(USE_PREF_SIZE, USE_PREF_SIZE);
+                badge.setMaxSize(USE_PREF_SIZE, USE_PREF_SIZE);
                 HBox header = new HBox(12, badge, heading);
                 header.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
                 titlePane.getChildren().setAll(header);
@@ -117,7 +124,8 @@ public final class MessageDialogPane extends HBox {
                 content.getChildren().setAll(scrollPane);
             }
 
-            actions = new HBox();
+            actions = new FlowPane(12, 10);
+            actions.setMinHeight(USE_PREF_SIZE);
             actions.getStyleClass().add("jfx-layout-actions");
 
             vbox.getChildren().setAll(titlePane, content, actions);

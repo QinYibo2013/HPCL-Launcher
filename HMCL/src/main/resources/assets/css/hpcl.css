@@ -1991,7 +1991,14 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
    pinned near the bottom (Padding 30,0,30,15 in PCL2). */
 .launch-pane > .jfx-button .hpcl-launch-graphic { -fx-padding: 0; }
 
-.jfx-dialog-layout.hpcl-success-dialog {
+.jfx-dialog-layout.hpcl-message-dialog .jfx-layout-heading {
+    -fx-padding: 0 7 11 7;
+}
+.jfx-dialog-layout.hpcl-message-dialog .jfx-layout-actions {
+    -fx-alignment: center-right;
+    -fx-padding: 2 8 0 8;
+}
+.jfx-dialog-layout.hpcl-themed-message {
     -fx-background-color: -monet-surface-container-lowest;
     -fx-effect: dropshadow(gaussian, -monet-primary-transparent-50, 20, 0.2, 0, 4);
 }
@@ -2001,23 +2008,35 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-padding: 8;
 }
 .hpcl-success-badge .svg { -fx-fill: -monet-primary; }
-.jfx-dialog-layout.hpcl-success-dialog .jfx-layout-heading {
+.jfx-dialog-layout.hpcl-themed-message .jfx-layout-heading {
     -fx-border-color: transparent transparent -monet-outline-variant transparent;
 }
-.jfx-dialog-layout.hpcl-success-dialog .jfx-layout-heading .label { -fx-text-fill: -monet-primary; }
-.hpcl-success-dialog .jfx-layout-body .text { -fx-fill: -monet-inverse-surface; }
-.hpcl-success-dialog .jfx-layout-actions .dialog-accept {
+.jfx-dialog-layout.hpcl-themed-message .jfx-layout-heading .label { -fx-text-fill: -monet-primary; }
+.hpcl-themed-message .jfx-layout-body .text { -fx-fill: -monet-inverse-surface; }
+.hpcl-themed-message .jfx-layout-actions .dialog-accept {
     -fx-border-color: -monet-primary;
     -fx-text-fill: -monet-primary;
     -fx-background-color: -monet-surface-container-low;
     -fx-focus-color: -monet-primary;
     -fx-faint-focus-color: -monet-primary-transparent-50;
 }
-.hpcl-success-dialog .jfx-layout-actions .dialog-accept:hover {
+.hpcl-themed-message .jfx-layout-actions .dialog-accept:hover {
     -fx-border-color: -monet-primary;
     -fx-background-color: -monet-surface-container-high;
 }
-.hpcl-success-dialog .jfx-layout-actions .dialog-accept:armed {
+.hpcl-themed-message .jfx-layout-actions .dialog-accept:armed {
     -fx-background-color: -monet-surface-container-highest;
 }
-.hpcl-success-dialog .dialog-accept .jfx-rippler { -jfx-rippler-fill: -monet-primary-transparent-50; }
+.hpcl-themed-message .dialog-accept .jfx-rippler { -jfx-rippler-fill: -monet-primary-transparent-50; }
+.hpcl-themed-message .jfx-layout-actions .dialog-cancel {
+    -fx-border-color: -monet-outline-variant;
+    -fx-text-fill: -monet-primary;
+    -fx-background-color: -monet-surface-container-lowest;
+    -fx-focus-color: -monet-primary;
+    -fx-faint-focus-color: -monet-primary-transparent-50;
+}
+.hpcl-themed-message .jfx-layout-actions .dialog-cancel:hover {
+    -fx-border-color: -monet-primary;
+    -fx-background-color: -monet-surface-container;
+}
+.hpcl-themed-message .dialog-cancel .jfx-rippler { -jfx-rippler-fill: -monet-primary-transparent-50; }
