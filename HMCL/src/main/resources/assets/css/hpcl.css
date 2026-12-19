@@ -313,6 +313,12 @@
     -fx-spacing: 15;
     -fx-max-width: 820;
 }
+/* Keep the home page compact without affecting shared cards on other pages. */
+.hpcl-card-flow.hpcl-home-cards { -fx-padding: 16 18 10 18; -fx-spacing: 10; }
+.hpcl-home-cards .hpcl-flow-card { -fx-padding: 9 13 10 13; -fx-effect: null; }
+.hpcl-home-cards .hpcl-flow-card:hover { -fx-border-color: -hpcl-c5; -fx-effect: null; }
+.hpcl-home-cards .hpcl-card-list-item { -fx-padding: 5 10; -fx-min-height: 40; }
+.hpcl-home-cards .hpcl-current-version { -fx-font-size: 14px; }
 .hpcl-card-flow-scroll, .hpcl-card-flow-scroll > .viewport {
     -fx-background-color: transparent;
     -fx-background: transparent;
@@ -694,8 +700,7 @@
     -fx-padding: 0;
 }
 
-.launch-pane > .jfx-button,
-.launch-pane > .jfx-button * {
+.launch-pane > .jfx-button {
     -fx-text-fill: white;
     -fx-font-family: "Noto Sans CJK SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", "PingFang SC", sans-serif;
     -fx-font-size: 16px;
@@ -1138,12 +1143,12 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 .hpcl-account-avatar {
     -fx-background-color: #EAF2FE;
     -fx-background-radius: 32;
-    -fx-min-width: 64; -fx-min-height: 64;
-    -fx-max-width: 64; -fx-max-height: 64;
+    -fx-min-width: 52; -fx-min-height: 52;
+    -fx-max-width: 52; -fx-max-height: 52;
 }
 .hpcl-account-name {
     -fx-text-fill: -hpcl-ink;
-    -fx-font-size: 17px;
+    -fx-font-size: 15px;
     -fx-font-weight: bold;
     -fx-font-family: -hpcl-typeface;
 }
@@ -1159,10 +1164,10 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-border-radius: 4;
     -fx-background-radius: 4;
     -fx-text-fill: -hpcl-c2;
-    -fx-font-size: 14px;
+    -fx-font-size: 13px;
     -fx-font-family: -hpcl-typeface;
-    -fx-min-height: 33;
-    -fx-pref-height: 33;
+    -fx-min-height: 31;
+    -fx-pref-height: 31;
     -fx-max-width: infinity;
     -fx-cursor: hand;
 }
@@ -1758,12 +1763,12 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 /* PageLaunchLeft BtnLaunch: PCL2 Padding 30,0,30,15 keeps the title
    slightly above centre and pins LabVersion (11px grey) near the bottom. */
 .launch-pane > .jfx-button .hpcl-launch-graphic { -fx-padding: 0 0 6 0; }
-.launch-pane > .jfx-button .hpcl-launch-title {
-    -fx-font-size: 17px; -fx-font-weight: bold; -fx-text-fill: white;
+.hpcl-launch-title {
+    -fx-font-size: 15px !important; -fx-font-weight: bold; -fx-text-fill: white;
 }
-.launch-pane > .jfx-button .hpcl-launch-version {
-    -fx-font-size: 11px; -fx-font-weight: normal;
-    -fx-text-fill: rgba(255, 255, 255, 0.72);
+.hpcl-launch-version {
+    -fx-font-size: 12px !important; -fx-font-weight: normal;
+    -fx-text-fill: rgba(255, 255, 255, 0.85);
 }
 /* MyHint CanClose=True: a small white-tinted ✕ capsule at the right. */
 .hpcl-hint-close {

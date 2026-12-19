@@ -36,6 +36,8 @@ import org.jackhuang.hmcl.util.gson.*;
 import org.jackhuang.hmcl.util.io.*;
 import org.jackhuang.hmcl.util.javafx.ObservableOptionalCache;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -102,7 +104,7 @@ public class MicrosoftService {
         }
 
         if (response.displayClaims == null || response.displayClaims.xui == null || response.displayClaims.xui.size() == 0 || !response.displayClaims.xui.get(0).containsKey("uhs")) {
-            LOG.warning("Unrecognized xbox authorization response " + GSON.toJson(response));
+            LOG.warning("Unrecognized Xbox authorization response");
             throw new NoXuiException();
         }
 
@@ -154,27 +156,23 @@ public class MicrosoftService {
         getUhs(minecraftXstsResponse, uhs);
 
         // Authenticate with Minecraft
-        MinecraftLoginWithXBoxResponse minecraftResponse = HttpRequest
-                .POST("https://api.minecraftservices.com/authentication/login_with_xbox")
-                .json(mapOf(pair("identityToken", "XBL3.0 x=" + uhs + ";" + minecraftXstsResponse.token)))
-                .retry(5)
-                .accept("application/json").getJson(MinecraftLoginWithXBoxResponse.class);
-
+        MinecraftLoginWithXBoxResponse minecraftResponse;
+        try {
+            minecraftResponse = HttpRequest
+                    .POST("https://api.minecraftservices.com/authentication/login_with_xbox")
+                    .json(mapOf(pair("identityToken", "XBL3.0 x=" + uhs + ";" + minecraftXstsResponse.token)))
+                    .retry(5)
+                    .accept("application/json").getJson(MinecraftLoginWithXBoxResponse.class);
+        } catch (ResponseCodeException e) {
+            if (e.getResponseCode() == 403) throw new MinecraftAccessDeniedException();
+            throw e;
+        }
+        if (!"Bearer".equalsIgnoreCase(minecraftResponse.tokenType) || StringUtils.isBlank(minecraftResponse.accessToken)
+                || minecraftResponse.expiresIn <= 0 || StringUtils.isBlank(minecraftResponse.username))
+            throw new ServerResponseMalformedException("Invalid Minecraft token response");
         long notAfter = minecraftResponse.expiresIn * 1000L + System.currentTimeMillis();
 
-        // Check MC ownership, this is necessary, see GitHub#2979
-        HttpURLConnection request = HttpRequest.GET("https://api.minecraftservices.com/entitlements/mcstore")
-                .authorization("Bearer " + minecraftResponse.accessToken)
-                .retry(5)
-                .accept("application/json").createConnection();
-
-        if (request.getResponseCode() != 200) {
-            throw new ResponseCodeException("https://api.minecraftservices.com/entitlements/mcstore", request.getResponseCode());
-        }
-
-        // Get Minecraft Account UUID
-        MinecraftProfileResponse profileResponse = getMinecraftProfile(minecraftResponse.tokenType, minecraftResponse.accessToken);
-        handleErrorResponse(profileResponse);
+        MinecraftProfileResponse profileResponse = verifiedProfile(minecraftResponse.tokenType, minecraftResponse.accessToken);
 
         return new MicrosoftSession(minecraftResponse.tokenType, minecraftResponse.accessToken, notAfter, liveRefreshToken,
                 new MicrosoftSession.User(minecraftResponse.username), new MicrosoftSession.GameProfile(profileResponse.id, profileResponse.name));
@@ -192,21 +190,42 @@ public class MicrosoftService {
         }
     }
 
-    public boolean validate(long notAfter, String tokenType, String accessToken) throws AuthenticationException {
-        requireNonNull(tokenType);
-        requireNonNull(accessToken);
-
-        if (System.currentTimeMillis() > notAfter) {
-            return false;
+    /// Only the Java game entitlement confers launch access. Other store items and a
+    /// profile alone are insufficient.
+    static void requireOwnership(@Nullable MinecraftLicense license) throws MinecraftJavaEditionLicenseNotFoundException {
+        if (license == null || license.items() == null || license.items().stream()
+                .noneMatch(item -> item != null && "game_minecraft".equals(item.name()))) {
+            throw new MinecraftJavaEditionLicenseNotFoundException();
         }
+    }
 
+    /// Check the store and the live Java profile using the same Minecraft token.
+    private static MinecraftProfileResponse verifiedProfile(String tokenType, String accessToken)
+            throws IOException, AuthenticationException {
+        requireOwnership(HttpRequest.GET("https://api.minecraftservices.com/entitlements/mcstore")
+                .authorization(tokenType, accessToken).accept("application/json").getJson(MinecraftLicense.class));
+        MinecraftProfileResponse profile = getMinecraftProfile(tokenType, accessToken);
+        handleErrorResponse(profile);
+        if (profile.id == null || StringUtils.isBlank(profile.name))
+            throw new ServerResponseMalformedException("Missing Minecraft profile");
+        return profile;
+    }
+
+    /// Revalidate for every launch, including repeated launches within one session.
+    boolean validate(MicrosoftSession session) throws AuthenticationException {
+        if (System.currentTimeMillis() >= session.notAfter()) return false;
         try {
-            getMinecraftProfile(tokenType, accessToken);
+            MinecraftProfileResponse live = verifiedProfile(session.tokenType(), session.accessToken());
+            if (!live.id.equals(session.profile().id()) || !live.name.equals(session.profile().name()))
+                throw new ServerResponseMalformedException("Selected Minecraft profile changed");
             return true;
         } catch (ResponseCodeException e) {
-            return false;
+            if (e.getResponseCode() == 401) return false;
+            throw new ServerDisconnectException(e);
         } catch (IOException e) {
             throw new ServerDisconnectException(e);
+        } catch (JsonParseException e) {
+            throw new ServerResponseMalformedException(e);
         }
     }
 
@@ -250,16 +269,7 @@ public class MicrosoftService {
                 .createConnection();
         int responseCode = conn.getResponseCode();
         if (responseCode == HTTP_NOT_FOUND) {
-            MinecraftLicense license = HttpRequest.GET("https://api.minecraftservices.com/entitlements/license")
-                    .authorization(tokenType, accessToken)
-                    .getJson(MinecraftLicense.class);
-            boolean hasMinecraftLicense = license != null && license.items() != null && license.items().stream()
-                    .anyMatch(item -> "game_minecraft".equals(item.name()));
-            if (!hasMinecraftLicense) {
-                throw new MinecraftJavaEditionLicenseNotFoundException();
-            } else {
-                throw new MinecraftJavaEditionProfileNotFoundException();
-            }
+            throw new MinecraftJavaEditionProfileNotFoundException();
         } else if (responseCode != 200) {
             throw new ResponseCodeException("https://api.minecraftservices.com/minecraft/profile", responseCode);
         }
@@ -333,6 +343,11 @@ public class MicrosoftService {
         public static final long MISSING_XBOX_ACCOUNT = 2148916233L;
         public static final long COUNTRY_UNAVAILABLE = 2148916235L;
         public static final long ADD_FAMILY = 2148916238L;
+    }
+
+    /// Minecraft Services refused the Xbox exchange, for example for an unapproved app.
+    @org.jetbrains.annotations.NotNullByDefault
+    public static final class MinecraftAccessDeniedException extends AuthenticationException {
     }
 
     public final static class XBox400Exception extends AuthenticationException {

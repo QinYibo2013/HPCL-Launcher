@@ -23,6 +23,9 @@ import org.jackhuang.hmcl.auth.yggdrasil.RemoteAuthenticationException;
 import org.jackhuang.hmcl.util.io.HttpRequest;
 import org.jackhuang.hmcl.util.io.NetworkUtils;
 
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -55,6 +58,7 @@ public class OAuth {
     }
 
     public Result authenticate(GrantFlow grantFlow, Options options) throws AuthenticationException {
+        if (options.callback.getClientId().isBlank()) throw new AuthorizationException("invalid_client");
         try {
             switch (grantFlow) {
                 case AUTHORIZATION_CODE:
@@ -69,6 +73,7 @@ public class OAuth {
         } catch (InterruptedException e) {
             throw new NoSelectedCharacterException();
         } catch (ExecutionException e) {
+            if (e.getCause() instanceof AuthenticationException failure) throw failure;
             if (e.getCause() instanceof InterruptedException) {
                 throw new NoSelectedCharacterException();
             } else {
@@ -109,7 +114,7 @@ public class OAuth {
                     .retry(5)
                     .getJson(AuthorizationResponse.class);
             handleErrorResponse(response);
-            return new Result(response.accessToken, response.refreshToken);
+            return checkedTokens(response.accessToken, response.refreshToken);
         }
     }
 
@@ -121,27 +126,32 @@ public class OAuth {
                 .getJson(DeviceTokenResponse.class);
         handleErrorResponse(deviceTokenResponse);
 
+        if (deviceTokenResponse.verificationURI == null || !deviceTokenResponse.verificationURI.startsWith("https://")
+                || deviceTokenResponse.userCode == null || deviceTokenResponse.userCode.isBlank()
+                || deviceTokenResponse.deviceCode == null || deviceTokenResponse.deviceCode.isBlank()
+                || deviceTokenResponse.expiresIn <= 0) {
+            throw new ServerResponseMalformedException("Invalid device authorization response");
+        }
         options.callback.grantDeviceCode(deviceTokenResponse.userCode, deviceTokenResponse.verificationURI);
 
         // Microsoft OAuth Flow
         options.callback.openBrowser(GrantFlow.DEVICE, deviceTokenResponse.verificationURI);
 
         long startTime = System.nanoTime();
-        long interval = TimeUnit.MILLISECONDS.convert(deviceTokenResponse.interval, TimeUnit.SECONDS);
+        long lifetime = TimeUnit.SECONDS.toMillis(Math.min(deviceTokenResponse.expiresIn, 900));
+        long interval = TimeUnit.SECONDS.toMillis(deviceTokenResponse.interval > 0 ? deviceTokenResponse.interval : 5);
 
         while (true) {
-            Thread.sleep(Math.max(interval, 1));
-
-            // We stop waiting if user does not respond our authentication request in 15 minutes.
-            long estimatedTime = System.nanoTime() - startTime;
-            if (TimeUnit.SECONDS.convert(estimatedTime, TimeUnit.NANOSECONDS) >= Math.min(deviceTokenResponse.expiresIn, 900)) {
-                throw new NoSelectedCharacterException();
-            }
+            long remaining = lifetime - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startTime);
+            if (remaining <= interval) throw new AuthorizationException("expired_token");
+            Thread.sleep(interval);
+            if (TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startTime) >= lifetime)
+                throw new AuthorizationException("expired_token");
 
             TokenResponse tokenResponse = HttpRequest.POST(tokenURL)
                     .form(
                             pair("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
-                            pair("code", deviceTokenResponse.deviceCode),
+                            pair("device_code", deviceTokenResponse.deviceCode),
                             pair("client_id", options.callback.getClientId()))
                     .ignoreHttpCode()
                     .retry(5)
@@ -151,22 +161,21 @@ public class OAuth {
                 continue;
             }
 
-            if ("expired_token".equals(tokenResponse.error)) {
-                throw new NoSelectedCharacterException();
-            }
-
             if ("slow_down".equals(tokenResponse.error)) {
                 interval += 5000;
                 continue;
             }
 
+            handleErrorResponse(tokenResponse);
+            Result result = checkedTokens(tokenResponse.accessToken, tokenResponse.refreshToken);
             options.callback.loginCompletedDeviceCode();
 
-            return new Result(tokenResponse.accessToken, tokenResponse.refreshToken);
+            return result;
         }
     }
 
     public Result refresh(String refreshToken, Options options) throws AuthenticationException {
+        if (options.callback.getClientId().isBlank()) throw new AuthorizationException("invalid_client");
         try {
             Map<String, String> query = mapOf(pair("client_id", options.callback.getClientId()),
                     pair("refresh_token", refreshToken),
@@ -182,7 +191,7 @@ public class OAuth {
 
             handleErrorResponse(response);
 
-            return new Result(response.accessToken, response.refreshToken);
+            return checkedTokens(response.accessToken, response.refreshToken);
         } catch (IOException e) {
             throw new ServerDisconnectException(e);
         } catch (JsonParseException e) {
@@ -204,20 +213,38 @@ public class OAuth {
         }
     }
 
+    /// Reject incomplete token responses before calling Xbox or reporting success.
+    private static Result checkedTokens(@Nullable String access,
+                                        @Nullable String refresh) throws AuthenticationException {
+        if (access == null || access.isBlank() || refresh == null || refresh.isBlank())
+            throw new ServerResponseMalformedException("Incomplete Microsoft token response");
+        return new Result(access, refresh);
+    }
+
+    /// OAuth descriptions can include the application ID. Propagate only known error codes.
     private static void handleErrorResponse(ErrorResponse response) throws AuthenticationException {
-        if (response.error == null || response.errorDescription == null) {
-            return;
-        }
+        if (response.error == null) return;
+        if ("invalid_grant".equals(response.error)) throw new CredentialExpiredException();
+        String code = switch (response.error) {
+            case "access_denied", "authorization_declined", "invalid_client", "unauthorized_client",
+                    "invalid_request", "invalid_scope", "expired_token" -> response.error;
+            default -> "oauth_error";
+        };
+        throw new AuthorizationException(code);
+    }
 
-        switch (response.error) {
-            case "invalid_grant":
-                if (response.errorDescription.contains("AADSTS70000")) {
-                    throw new CredentialExpiredException();
-                }
-                break;
-        }
+    /// Return a bounded error for a browser callback with no authorization code.
+    public static AuthorizationException denied() {
+        return new AuthorizationException("access_denied");
+    }
 
-        throw new RemoteAuthenticationException(response.error, response.errorDescription, "");
+    /// Safe OAuth failure with a bounded error code and no provider-supplied description.
+    @NotNullByDefault
+    public static final class AuthorizationException extends RemoteAuthenticationException {
+        /// Construct a failure for a known Microsoft protocol error.
+        private AuthorizationException(String code) {
+            super(code, "Microsoft authorization failed", "");
+        }
     }
 
     public static class Options {

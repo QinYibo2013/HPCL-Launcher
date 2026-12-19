@@ -18,7 +18,6 @@
 package org.jackhuang.hmcl.ui.main;
 
 import com.jfoenix.controls.JFXButton;
-import com.jfoenix.controls.JFXPopup;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
@@ -29,24 +28,19 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import org.jackhuang.hmcl.Metadata;
+import org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount;
+import org.jackhuang.hmcl.ui.account.MicrosoftAccountLoginPane;
 import org.jackhuang.hmcl.event.EventBus;
 import org.jackhuang.hmcl.event.RefreshedVersionsEvent;
 import org.jackhuang.hmcl.game.HMCLGameRepository;
 import org.jackhuang.hmcl.game.ModpackHelper;
 import org.jackhuang.hmcl.game.Version;
 import org.jackhuang.hmcl.setting.Accounts;
-import org.jackhuang.hmcl.setting.GameDirectory;
 import org.jackhuang.hmcl.setting.GameDirectoryManager;
 import org.jackhuang.hmcl.task.Schedulers;
 import org.jackhuang.hmcl.task.Task;
-import org.jackhuang.hmcl.terracotta.TerracottaMetadata;
 import org.jackhuang.hmcl.ui.Controllers;
 import org.jackhuang.hmcl.ui.FXUtils;
-import org.jackhuang.hmcl.ui.SVG;
-import org.jackhuang.hmcl.ui.account.AccountAdvancedListItem;
-import org.jackhuang.hmcl.ui.account.AccountListPopupMenu;
-import org.jackhuang.hmcl.ui.animation.AnimationUtils;
-import org.jackhuang.hmcl.ui.construct.AdvancedListItem;
 import org.jackhuang.hmcl.ui.construct.MessageDialogPane;
 import org.jackhuang.hmcl.ui.decorator.DecoratorAnimatedPage;
 import org.jackhuang.hmcl.ui.decorator.DecoratorPage;
@@ -54,8 +48,6 @@ import org.jackhuang.hmcl.ui.download.ModpackInstallWizardProvider;
 import org.jackhuang.hmcl.ui.nbt.NBTEditorPage;
 import org.jackhuang.hmcl.ui.nbt.NBTFileType;
 import org.jackhuang.hmcl.ui.pcl.PCLTheme;
-import org.jackhuang.hmcl.ui.versions.GameAdvancedListItem;
-import org.jackhuang.hmcl.ui.versions.GameListPopupMenu;
 import org.jackhuang.hmcl.ui.versions.Versions;
 import org.jackhuang.hmcl.upgrade.UpdateChecker;
 import org.jackhuang.hmcl.util.Lang;
@@ -71,7 +63,6 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
-import java.util.stream.Collectors;
 
 import static org.jackhuang.hmcl.ui.FXUtils.runInFX;
 import static org.jackhuang.hmcl.util.i18n.I18n.i18n;
@@ -79,6 +70,9 @@ import static org.jackhuang.hmcl.util.logging.Logger.LOG;
 
 public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
     private MainPage mainPage = null;
+
+    /// Ignore obsolete background results after a newer refresh or directory change.
+    private long versionRefresh;
 
     public RootPage() {
         EventBus.EVENT_BUS.channel(RefreshedVersionsEvent.class)
@@ -130,17 +124,22 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
             mainPage.latestVersionProperty().bind(UpdateChecker.latestVersionProperty());
 
             GameDirectoryManager.registerVersionsListener(repository -> {
-                GameDirectory gameDirectory = repository.getGameDirectory();
-                List<Version> children = repository.getVersions().parallelStream()
+                long refresh = ++versionRefresh;
+                var snapshot = List.copyOf(repository.getVersions());
+                if (mainPage.getRepository() != repository)
+                    mainPage.initVersions(repository, List.of());
+
+                // The tie breaker can open version JARs. Keep it off the JavaFX thread.
+                Task.supplyAsync(Schedulers.io(), () -> snapshot.stream()
                         .filter(version -> !version.isHidden())
                         .sorted(Comparator
                                 .comparing((Version version) -> Lang.requireNonNullElse(version.getReleaseTime(), Instant.EPOCH))
                                 .thenComparing(version -> VersionNumber.asVersion(repository.getGameVersion(version).orElse(version.getId()))))
-                        .collect(Collectors.toList());
-                runInFX(() -> {
-                    if (gameDirectory == GameDirectoryManager.getSelectedGameDirectory())
-                        mainPage.initVersions(repository, children);
-                });
+                        .toList())
+                        .thenAcceptAsync(Schedulers.javafx(), versions -> {
+                            if (refresh == versionRefresh && repository == GameDirectoryManager.getSelectedRepository())
+                                mainPage.initVersions(repository, versions);
+                        }).start();
             });
             this.mainPage = mainPage;
         }
@@ -154,95 +153,8 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
         protected Skin(RootPage control) {
             super(control);
 
-            // Account card
-            AccountAdvancedListItem accountListItem = new AccountAdvancedListItem();
-            accountListItem.setOnAction(e -> Controllers.navigate(Controllers.getAccountListPage()));
-            FXUtils.onSecondaryButtonClicked(accountListItem, () -> AccountListPopupMenu.show(accountListItem, JFXPopup.PopupVPosition.TOP, JFXPopup.PopupHPosition.LEFT, accountListItem.getWidth(), 0));
-            accountListItem.accountProperty().bind(Accounts.selectedAccountProperty());
-
-            // Version card
-            GameAdvancedListItem gameListItem = new GameAdvancedListItem();
-            gameListItem.setOnAction(e -> {
-                String version = GameDirectoryManager.getSelectedRepository().getSelectedInstance();
-                if (version == null) {
-                    Controllers.navigate(Controllers.getGameListPage());
-                } else {
-                    Versions.modifyGameSettings(GameDirectoryManager.getSelectedRepository(), version);
-                }
-            });
-            FXUtils.onScroll(gameListItem, getSkinnable().getMainPage().getVersions(), list -> {
-                String currentId = getSkinnable().getMainPage().getCurrentGame();
-                return Lang.indexWhere(list, instance -> instance.getId().equals(currentId));
-            }, it -> getSkinnable().getMainPage().getRepository().setSelectedInstance(it.getId()));
-            if (AnimationUtils.isAnimationEnabled()) {
-                FXUtils.prepareOnMouseEnter(gameListItem, Controllers::prepareVersionPage);
-            }
-            FXUtils.onSecondaryButtonClicked(gameListItem, () -> showGameListPopupMenu(gameListItem));
-
-            AdvancedListItem gameItem = new AdvancedListItem();
-            gameItem.setLeftIcon(SVG.FORMAT_LIST_BULLETED);
-            gameItem.setTitle(i18n("version.manage"));
-            gameItem.setOnAction(e -> Controllers.navigate(Controllers.getGameListPage()));
-            FXUtils.onSecondaryButtonClicked(gameItem, () -> showGameListPopupMenu(gameItem));
-
-            AdvancedListItem downloadItem = new AdvancedListItem();
-            downloadItem.setLeftIcon(SVG.DOWNLOAD);
-            downloadItem.setTitle(i18n("download"));
-            downloadItem.setOnAction(e -> {
-                Controllers.getDownloadPage().showGameDownloads();
-                Controllers.navigate(Controllers.getDownloadPage());
-            });
-            if (AnimationUtils.isAnimationEnabled()) {
-                FXUtils.prepareOnMouseEnter(downloadItem, Controllers::prepareDownloadPage);
-            }
-
-            AdvancedListItem launcherSettingsItem = new AdvancedListItem();
-            launcherSettingsItem.setLeftIcon(SVG.SETTINGS);
-            launcherSettingsItem.setTitle(i18n("settings"));
-            launcherSettingsItem.setOnAction(e -> {
-                Controllers.getSettingsPage().showGameSettings(GameDirectoryManager.getSelectedRepository());
-                Controllers.navigate(Controllers.getSettingsPage());
-            });
-            if (AnimationUtils.isAnimationEnabled()) {
-                FXUtils.prepareOnMouseEnter(launcherSettingsItem, Controllers::prepareSettingsPage);
-            }
-
-            AdvancedListItem terracottaItem = new AdvancedListItem();
-            terracottaItem.setLeftIcon(SVG.LINK);
-            terracottaItem.setTitle(i18n("terracotta"));
-            terracottaItem.setOnAction(e -> {
-                if (TerracottaMetadata.PROVIDER != null) {
-                    Controllers.navigate(Controllers.getTerracottaPage());
-                } else {
-                    String message;
-                    if (Architecture.SYSTEM_ARCH.getBits() == Bits.BIT_32)
-                        message = i18n("terracotta.unsupported.arch.32bit");
-                    else if (OperatingSystem.CURRENT_OS == OperatingSystem.WINDOWS
-                            && !OperatingSystem.SYSTEM_VERSION.isAtLeast(OSVersion.WINDOWS_10))
-                        message = i18n("terracotta.unsupported.os.windows.old");
-                    else if (Platform.SYSTEM_PLATFORM.equals(OperatingSystem.LINUX, Architecture.LOONGARCH64_OW))
-                        message = i18n("terracotta.unsupported.arch.loongarch64_ow");
-                    else
-                        message = i18n("terracotta.unsupported");
-
-                    Controllers.dialog(message, null, MessageDialogPane.MessageType.WARNING);
-                }
-            });
-
-            AdvancedListItem feedbackItem = new AdvancedListItem();
-            feedbackItem.setLeftIcon(SVG.CHAT);
-            feedbackItem.setTitle(i18n("contact.chat"));
-            feedbackItem.setOnAction(e -> {
-                Controllers.getSettingsPage().showFeedback();
-                Controllers.navigate(Controllers.getSettingsPage());
-            });
-
-            // ---- PCL PageLaunchLeft: type chips + avatar + account + buttons ----
-            // PCL switches the active account right on the home page
-            // (PanLogin / PanType), so the avatar, name and switch button open
-            // an inline PCL account switcher instead of navigating away to
-            // HMCL's separate account manager.
-            javafx.scene.canvas.Canvas avatarCanvas = new javafx.scene.canvas.Canvas(64, 64);
+            // Bind only the controls displayed in the HPCL sidebar.
+            javafx.scene.canvas.Canvas avatarCanvas = new javafx.scene.canvas.Canvas(52, 52);
             TexturesLoader.drawAvatar(avatarCanvas, TexturesLoader.getDefaultSkinImage());
             StackPane avatar = new StackPane(avatarCanvas);
             avatar.getStyleClass().add("hpcl-account-avatar");
@@ -251,40 +163,14 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
                     org.jackhuang.hmcl.ui.pcl.PCLAccountSwitcher.show(avatar);
             FXUtils.onClicked(avatar, showAccountSwitcher);
 
-            // PCL `RadioLoginType0/5`: the chips switch the login method. Here
-            // they select the first account of that type, or open the matching
-            // add-account pane when none exists yet.
-            Runnable selectOriginal = () -> {
-                for (var a : Accounts.getAccounts()) {
-                    if (a instanceof org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount) {
-                        Accounts.setSelectedAccount(a);
-                        return;
-                    }
-                }
-                Controllers.dialog(new org.jackhuang.hmcl.ui.account.MicrosoftAccountLoginPane());
-            };
-            Runnable selectOffline = () -> {
-                for (var a : Accounts.getAccounts()) {
-                    if (!(a instanceof org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount)) {
-                        Accounts.setSelectedAccount(a);
-                        return;
-                    }
-                }
-                Controllers.dialog(new org.jackhuang.hmcl.ui.account.CreateAccountPane(Accounts.FACTORY_OFFLINE));
-            };
-
-            boolean isMicrosoft = Accounts.getSelectedAccount()
-                    instanceof org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount;
-            HBox originalBadge = PCLTheme.createTypeBadge(
-                    i18n("hpcl.account.original"), null, isMicrosoft, selectOriginal);
-            HBox offlineBadge = PCLTheme.createTypeBadge(
-                    i18n("hpcl.account.offline"), null, !isMicrosoft, selectOffline);
-            HBox typeRow = new HBox(10);
-            typeRow.setAlignment(Pos.CENTER);
-            typeRow.getChildren().setAll(originalBadge, offlineBadge);
-
             Label accountName = new Label();
             accountName.getStyleClass().add("hpcl-account-name");
+            accountName.setMinWidth(0);
+            accountName.setMaxWidth(Double.MAX_VALUE);
+            accountName.setAlignment(Pos.CENTER);
+            var fullName = new javafx.scene.control.Tooltip();
+            fullName.textProperty().bind(accountName.textProperty());
+            accountName.setTooltip(fullName);
             accountName.setCursor(javafx.scene.Cursor.HAND);
             FXUtils.onClicked(accountName, showAccountSwitcher);
             Label accountType = new Label();
@@ -294,23 +180,18 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
             loginButton.getStyleClass().add("hpcl-account-login");
             loginButton.setMaxWidth(Double.MAX_VALUE);
             loginButton.setOnAction(e -> {
-                if (Accounts.getAccounts().isEmpty()) {
-                    Controllers.dialog(new org.jackhuang.hmcl.ui.account.CreateAccountPane(
-                            Accounts.FACTORY_OFFLINE));
-                } else {
+                if (Accounts.getSelectedAccount() instanceof MicrosoftAccount)
                     org.jackhuang.hmcl.ui.pcl.PCLAccountSwitcher.show(loginButton);
-                }
+                else
+                    Controllers.dialog(new MicrosoftAccountLoginPane());
             });
 
             FXUtils.onChangeAndOperate(Accounts.selectedAccountProperty(), account -> {
-                boolean ms = account instanceof org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount;
-                // PCL `RadioLoginType_Change`: chips follow the active account.
-                PCLTheme.setTypeBadgeActive(originalBadge, ms);
-                PCLTheme.setTypeBadgeActive(offlineBadge, !ms);
+                boolean ms = account instanceof MicrosoftAccount;
                 if (account == null) {
                     accountName.setText(i18n("account.missing"));
-                    accountType.setText(i18n("account.missing.add"));
-                    loginButton.setText(i18n("account.create"));
+                    accountType.setText(i18n("hpcl.login.required"));
+                    loginButton.setText(i18n("hpcl.credentials.microsoft.signin"));
                     TexturesLoader.unbindAvatar(avatarCanvas);
                     TexturesLoader.drawAvatar(avatarCanvas, TexturesLoader.getDefaultSkinImage());
                 } else {
@@ -318,13 +199,13 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
                     accountName.setText(profile == null || profile.isBlank()
                             ? account.getProfileID().toString() : profile);
                     accountType.setText(ms
-                            ? i18n("hpcl.account.original") : i18n("hpcl.account.offline"));
-                    loginButton.setText(i18n("hpcl.account.switch"));
+                            ? i18n("hpcl.account.original") : i18n("hpcl.login.required"));
+                    loginButton.setText(i18n(ms ? "hpcl.account.switch" : "hpcl.credentials.microsoft.signin"));
                     TexturesLoader.bindAvatar(avatarCanvas, account);
                 }
             });
 
-            VBox accountBox = new VBox(9, avatar, accountName, accountType, loginButton);
+            VBox accountBox = new VBox(6, avatar, accountName, accountType, loginButton);
             accountBox.setAlignment(Pos.CENTER);
             accountBox.getStyleClass().add("hpcl-account-box");
 
@@ -350,16 +231,16 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
             versionSelect.setOnAction(e -> Controllers.navigate(Controllers.getGameListPage()));
             PCLTheme.attachButtonHover(versionSelect);
 
-            VBox sidebar = new VBox(14);
+            VBox sidebar = new VBox(9);
             sidebar.getStyleClass().add(PCLTheme.SIDEBAR);
             sidebar.setMaxWidth(Double.MAX_VALUE);
-            // PCL centres the account block between the type chips and the
+            // PCL centres the account block between the top edge and the
             // bottom launch block, so give it a flexible spacer on each side.
             Region spacerTop = new Region();
             VBox.setVgrow(spacerTop, Priority.ALWAYS);
             Region spacerBottom = new Region();
             VBox.setVgrow(spacerBottom, Priority.ALWAYS);
-            sidebar.getChildren().setAll(typeRow, spacerTop, accountBox, spacerBottom,
+            sidebar.getChildren().setAll(spacerTop, accountBox, spacerBottom,
                     accountLinks, launchBar, versionSelect);
 
             // PCL `PanLaunching` overlays the whole left pane while the game
@@ -404,15 +285,6 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
             }
         }
 
-        public void showGameListPopupMenu(Region gameListItem) {
-            GameListPopupMenu.show(gameListItem,
-                    JFXPopup.PopupVPosition.TOP,
-                    JFXPopup.PopupHPosition.LEFT,
-                    gameListItem.getWidth(),
-                    0,
-                    getSkinnable().getMainPage().getRepository(),
-                    getSkinnable().getMainPage().getVersions());
-        }
     }
 
     private boolean checkedModpack = false;

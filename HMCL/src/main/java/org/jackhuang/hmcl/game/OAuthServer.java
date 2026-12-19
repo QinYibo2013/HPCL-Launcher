@@ -48,12 +48,10 @@ public final class OAuthServer extends NanoHTTPD implements OAuth.Session {
     private final String codeVerifier;
     private final String state;
 
-    public static String lastlyOpenedURL;
-
     private String idToken;
 
     private OAuthServer(int port) {
-        super(port);
+        super("127.0.0.1", port);
 
         this.port = port;
 
@@ -126,22 +124,17 @@ public final class OAuthServer extends NanoHTTPD implements OAuth.Session {
 
         Map<String, String> query = mapOf(NetworkUtils.parseQuery(parameters));
 
-        String code = query.get("code");
-        if (code != null) {
-            if (this.state.equals(query.get("state"))) {
-                idToken = query.get("id_token");
-                future.complete(code);
-            } else if (query.containsKey("state")) {
-                LOG.warning("Failed to authenticate: invalid state in parameters");
-                future.completeExceptionally(new AuthenticationException("Failed to authenticate: invalid state"));
-            } else {
-                LOG.warning("Failed to authenticate: missing state in parameters");
-                future.completeExceptionally(new AuthenticationException("Failed to authenticate: missing state"));
-            }
-        } else {
-            LOG.warning("Failed to authenticate: missing authorization code in parameters");
-            future.completeExceptionally(new AuthenticationException("Failed to authenticate: missing authorization code"));
+        if (!state.equals(query.get("state"))) {
+            // Ignore unrelated loopback requests and keep waiting for the matching response.
+            return newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "Invalid OAuth state");
         }
+        String code = query.get("code");
+        if (StringUtils.isBlank(code) || query.containsKey("error")) {
+            future.completeExceptionally(OAuth.denied());
+            return newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, i18n("account.failed"));
+        }
+        idToken = query.get("id_token");
+        future.complete(code);
 
         String html;
         try {
@@ -210,26 +203,18 @@ public final class OAuthServer extends NanoHTTPD implements OAuth.Session {
 
         @Override
         public void openBrowser(OAuth.GrantFlow grantFlow, String url) throws IOException {
-            lastlyOpenedURL = url;
-
             switch (grantFlow) {
                 case AUTHORIZATION_CODE -> onOpenBrowserAuthorizationCode.fireEvent(new OpenBrowserEvent(this, url));
                 case DEVICE -> onOpenBrowserDevice.fireEvent(new OpenBrowserEvent(this, url));
             }
         }
 
+        /// Use only the registration configured for this HPCL distribution.
         @Override
         public String getClientId() {
-            String id = getDistributionClientId();
-            return id.isBlank()
-                    ? org.jackhuang.hmcl.setting.SettingsManager.settings().microsoftClientIdProperty().getValueSafe()
-                    : id;
-        }
-
-        /// Returns the application ID supplied by the JVM or the distribution.
-        public String getDistributionClientId() {
-            return System.getProperty("hmcl.microsoft.auth.id",
-                    JarUtils.getAttribute("hmcl.microsoft.auth.id", ""));
+            String configured = System.getenv("HPCL_MICROSOFT_CLIENT_ID");
+            String id = configured == null ? JarUtils.getAttribute("hmcl.microsoft.auth.id", "") : configured.trim();
+            return id.matches("(?i)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}") ? id : "";
         }
     }
 

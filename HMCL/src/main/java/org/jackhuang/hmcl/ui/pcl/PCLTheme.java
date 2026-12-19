@@ -859,7 +859,7 @@ public final class PCLTheme {
     // region Animations
 
     /// Plays PCL's staggered card entrance: fade 100ms, slide 250ms,
-    /// settle with `AniEaseOutBack` at 350ms, 25ms stagger per card.
+    /// settle at 350ms. Cap the stagger so long lists remain responsive.
     public static void playEntrance(List<? extends Node> nodes) {
         if (!AnimationUtils.isAnimationEnabled()) {
             for (Node node : nodes) {
@@ -891,7 +891,7 @@ public final class PCLTheme {
                 continue;
             }
             node.getProperties().put("hpcl.enter.at", now);
-            int delay = i * ENTER_STAGGER;
+            int delay = Math.min(i, 6) * ENTER_STAGGER;
             node.setOpacity(0);
             node.setTranslateY(-16);
             // MyPageRight.TriggerEnterAnimation starts three AniData entries
@@ -910,20 +910,19 @@ public final class PCLTheme {
     /// so the offsets are summed per frame instead.
     private static final class StaggeredEntrance extends Transition {
         private final Node node;
-        private final double delay;
         private final double total;
 
         StaggeredEntrance(Node node, double delay) {
             this.node = node;
-            this.delay = delay;
-            this.total = delay + 350;
+            this.total = 350;
+            setDelay(Duration.millis(delay));
             setCycleDuration(Duration.millis(total));
             setInterpolator(Interpolator.LINEAR);
         }
 
         @Override
         protected void interpolate(double fraction) {
-            double local = Math.max(0, fraction * total - delay);
+            double local = fraction * total;
             node.setOpacity(OUT_WEAK.interpolate(0.0, 1.0, clamp01(local / 100)));
             double fluent = OUT_MIDDLE.interpolate(0.0, 1.0, clamp01(local / 250));
             double back = BACK_MIDDLE.interpolate(0.0, 1.0, clamp01(local / 350));

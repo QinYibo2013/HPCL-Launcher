@@ -129,15 +129,6 @@ public final class LauncherSettings extends ObservableSetting implements JsonSch
         return SETTINGS_GSON.toJson(this);
     }
 
-    /// Public OAuth application ID used when the distribution supplies none.
-    @SerializedName("microsoftClientId")
-    private final StringProperty microsoftClientId = new SimpleStringProperty("");
-
-    /// Returns the user-configured Microsoft application ID.
-    public StringProperty microsoftClientIdProperty() {
-        return microsoftClientId;
-    }
-
     // Properties
 
     /// The schema used by this launcher settings file.

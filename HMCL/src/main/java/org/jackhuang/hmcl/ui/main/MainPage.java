@@ -219,11 +219,7 @@ public final class MainPage extends StackPane implements DecoratorPage {
             HBox.setHgrow(launchButton, Priority.ALWAYS);
             PCLTheme.attachButtonHover(launchButton);
             {
-                // PCL2 `BtnLaunch Padding="30,0,30,15"`: the 17px title sits
-                // slightly above centre and `LabVersion` (11px) is pinned near
-                // the bottom edge. A fixed-height VBox gives the two lines a
-                // real 46px slot; a StackPane would collapse to one line's
-                // preferred height and overlap them.
+                // Keep a fixed two-line slot so long version names cannot push the title out.
                 VBox graphic = new VBox();
                 graphic.getStyleClass().add("hpcl-launch-graphic");
                 graphic.setAlignment(Pos.CENTER);
@@ -262,8 +258,8 @@ public final class MainPage extends StackPane implements DecoratorPage {
                             currentLabel.setText(currentGame);
                             graphic.getChildren().setAll(launchLabel, currentLabel);
                             FXUtils.setOnActionWithCooldown(launchButton, () -> {
-                                playLaunchFeedback(launchButton);
-                                MainPage.this.launch();
+                                var selected = GameDirectoryManager.getSelectedRepository();
+                                Versions.launch(selected, selected.getSelectedInstance(), helper -> playLaunchFeedback(launchButton));
                             });
                             if (tooltip != null)
                                 Tooltip.uninstall(launchButton, tooltip);
@@ -309,9 +305,8 @@ public final class MainPage extends StackPane implements DecoratorPage {
         launchBar.getChildren().setAll(launchPane, launchProgress);
 
         // ---- PCL PageLaunchRight.xaml: a scrollable vertical card flow ----
-        // StackPanel Margin 25,25,25,10; each MyCard Margin 0,0,0,15.
-        VBox cardFlow = new VBox(15);
-        cardFlow.getStyleClass().add(PCLTheme.CARD_FLOW);
+        VBox cardFlow = new VBox(10);
+        cardFlow.getStyleClass().addAll(PCLTheme.CARD_FLOW, "hpcl-home-cards");
 
         // PCL `PanHint CanClose=True`: dismissible for the current session.
         HBox hint = PCLTheme.createHint(i18n("hpcl.home.hint"),

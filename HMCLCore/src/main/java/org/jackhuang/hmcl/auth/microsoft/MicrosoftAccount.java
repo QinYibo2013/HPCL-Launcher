@@ -74,29 +74,25 @@ public final class MicrosoftAccount extends OAuthAccount {
         return session.profile().id();
     }
 
+    /// Refresh persisted credentials with the configured application before trusting them.
     @Override
-    public AuthInfo logIn() throws AuthenticationException {
-        if (!authenticated || !session.hasProfileName() || System.currentTimeMillis() > session.notAfter()) {
-            if (session.hasProfileName()
-                    && service.validate(session.notAfter(), session.tokenType(), session.accessToken())) {
-                authenticated = true;
-            } else {
-                MicrosoftSession acquiredSession = service.refresh(session);
-                if (!Objects.equals(acquiredSession.profile().id(), session.profile().id())) {
-                    throw new ServerResponseMalformedException("Selected profile changed");
-                }
-                if (!acquiredSession.hasProfileName()) {
-                    throw new ServerResponseMalformedException("Profile name is missing");
-                }
-
-                session = acquiredSession;
-
-                authenticated = true;
-                invalidate();
-            }
+    public synchronized AuthInfo logIn() throws AuthenticationException {
+        if (!authenticated || !session.hasProfileName() || System.currentTimeMillis() >= session.notAfter()) {
+            MicrosoftSession refreshed = service.refresh(session);
+            if (!Objects.equals(profileID, refreshed.profile().id()) || !refreshed.hasProfileName())
+                throw new ServerResponseMalformedException("Selected profile changed or missing");
+            session = refreshed;
+            authenticated = true;
+            invalidate();
         }
-
         return session.toAuthInfo();
+    }
+
+    /// A cached login alone cannot authorize a new game process.
+    public synchronized AuthInfo verifyForLaunch() throws AuthenticationException {
+        if (authenticated && service.validate(session)) return session.toAuthInfo();
+        authenticated = false;
+        return logIn();
     }
 
     @Override
@@ -119,11 +115,7 @@ public final class MicrosoftAccount extends OAuthAccount {
 
     @Override
     public AuthInfo playOffline() throws AuthenticationException {
-        if (!session.hasProfileName()) {
-            throw new CredentialExpiredException("Profile name is missing");
-        }
-
-        return session.toAuthInfo();
+        throw new CredentialExpiredException("Online Minecraft verification required");
     }
 
     @Override

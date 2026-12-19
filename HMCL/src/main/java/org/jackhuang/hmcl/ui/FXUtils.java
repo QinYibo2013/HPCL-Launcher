@@ -637,13 +637,13 @@ public final class FXUtils {
                     LOG.warning("No known browser found");
                 }
             } catch (Throwable e) {
-                LOG.warning("Failed to open link: " + link + ", fallback to java.awt.Desktop", e);
+                LOG.warning("Browser launch failed, trying java.awt.Desktop: " + e.getClass().getSimpleName());
             }
 
             try {
                 java.awt.Desktop.getDesktop().browse(new URI(uri));
             } catch (Throwable e) {
-                LOG.warning("Failed to open link: " + link, e);
+                LOG.warning("Browser launch failed: " + e.getClass().getSimpleName());
             }
         });
     }

@@ -414,7 +414,7 @@ public final class Accounts {
 
         getAuthlibInjectorServers().addListener(onInvalidating(Accounts::removeDanglingAuthlibInjectorAccounts));
 
-        if (selected != null) {
+        if (selected != null && (!(selected instanceof MicrosoftAccount) || !OAUTH_CALLBACK.getClientId().isEmpty())) {
             Account finalSelected = selected;
             Schedulers.io().execute(() -> {
                 try {
@@ -510,7 +510,11 @@ public final class Accounts {
     // ====
 
     public static String localizeErrorMessage(Exception exception) {
-        if (exception instanceof NoCharacterException) {
+        if (exception instanceof MicrosoftService.MinecraftAccessDeniedException) {
+            return i18n("hpcl.login.denied");
+        } else if (exception instanceof CredentialExpiredException) {
+            return i18n("account.login.refresh.microsoft.hint");
+        } else if (exception instanceof NoCharacterException) {
             return i18n("account.failed.no_character");
         } else if (exception instanceof ServerDisconnectException) {
             if (exception.getCause() instanceof SSLException) {
@@ -528,6 +532,8 @@ public final class Accounts {
             return i18n("account.failed.server_response_malformed");
         } else if (exception instanceof RemoteAuthenticationException) {
             RemoteAuthenticationException remoteException = (RemoteAuthenticationException) exception;
+            if (remoteException instanceof OAuth.AuthorizationException)
+                return i18n("hpcl.login.oauth", remoteException.getRemoteName());
             String remoteMessage = remoteException.getRemoteMessage();
             if ("ForbiddenOperationException".equals(remoteException.getRemoteName()) && remoteMessage != null) {
                 if (remoteMessage.contains("Invalid credentials")) {

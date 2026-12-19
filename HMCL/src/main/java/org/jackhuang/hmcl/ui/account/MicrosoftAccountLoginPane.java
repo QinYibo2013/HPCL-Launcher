@@ -39,7 +39,6 @@ import org.jackhuang.hmcl.auth.AuthenticationException;
 import org.jackhuang.hmcl.auth.OAuth;
 import org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount;
 import org.jackhuang.hmcl.auth.yggdrasil.YggdrasilService;
-import org.jackhuang.hmcl.Metadata;
 import org.jackhuang.hmcl.setting.Accounts;
 import org.jackhuang.hmcl.task.Schedulers;
 import org.jackhuang.hmcl.task.Task;
@@ -71,6 +70,8 @@ public class MicrosoftAccountLoginPane extends JFXDialogLayout implements Dialog
 
     private final ObjectProperty<Step> step = new SimpleObjectProperty<>();
 
+    /// Ignore late task results after changing the authorization method or closing.
+    private int attempt;
     private TaskExecutor browserTaskExecutor;
     private TaskExecutor deviceTaskExecutor;
 
@@ -99,7 +100,7 @@ public class MicrosoftAccountLoginPane extends JFXDialogLayout implements Dialog
             setHeading(heading);
         }
 
-        this.setMaxWidth(650);
+        this.setMaxWidth(600);
 
         onEscPressed(this, this::onCancel);
 
@@ -131,39 +132,23 @@ public class MicrosoftAccountLoginPane extends JFXDialogLayout implements Dialog
                 step.set(new Step.DeviceLoginCompleted());
         }));
 
-        this.step.set(Accounts.OAUTH_CALLBACK.getClientId().isEmpty()
-                ? new Step.Init()
-                : new Step.StartAuthorizationCodeLogin());
+        this.step.set(new Step.StartAuthorizationCodeLogin());
         FXUtils.onChangeAndOperate(step, this::onStep);
     }
 
     private void onStep(Step currentStep) {
-        VBox rootContainer = new VBox(10);
+        VBox rootContainer = new VBox(8);
         setBody(rootContainer);
         rootContainer.setAlignment(Pos.TOP_CENTER);
 
-        if (currentStep instanceof Step.Init && Accounts.OAUTH_CALLBACK.getDistributionClientId().isBlank()) {
-            Label hint = new Label(i18n("hpcl.login.client.hint"));
-            hint.setWrapText(true);
-            var field = new javafx.scene.control.TextField(Accounts.OAUTH_CALLBACK.getClientId());
-            field.setPromptText("Application (client) ID");
-            field.setAccessibleText(field.getPromptText());
-            var guide = new JFXHyperlink(i18n("hpcl.credentials.guide"));
-            guide.setExternalLink(Metadata.REPOSITORY_URL + "#credentials");
-            rootContainer.getChildren().addAll(hint, field, guide);
-            btnLogin.disableProperty().bind(javafx.beans.binding.Bindings.createBooleanBinding(
-                    () -> !field.getText().trim().matches("(?i)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"),
-                    field.textProperty()));
-            btnLogin.setOnAction(e -> {
-                settings().microsoftClientIdProperty().set(field.getText().trim());
-                this.step.set(new Step.StartAuthorizationCodeLogin());
-            });
-            field.setOnAction(e -> btnLogin.fire());
+        if (Accounts.OAUTH_CALLBACK.getClientId().isEmpty()) {
+            var hint = new HintPane(MessageDialogPane.MessageType.ERROR);
+            hint.setText(i18n("hpcl.credentials.microsoft.error"));
+            rootContainer.getChildren().add(hint);
+            btnLogin.setDisable(true);
             loginButtonSpinner.setLoading(false);
             return;
         }
-        btnLogin.disableProperty().unbind();
-        btnLogin.setDisable(false);
 
         if (!IntegrityChecker.isOfficial()) {
             var unofficialHintPane = new HintPane(MessageDialogPane.MessageType.WARNING);
@@ -171,30 +156,29 @@ public class MicrosoftAccountLoginPane extends JFXDialogLayout implements Dialog
             rootContainer.getChildren().add(unofficialHintPane);
         }
 
-        if (currentStep instanceof Step.Init) {
-            btnLogin.setOnAction(e -> this.step.set(new Step.StartAuthorizationCodeLogin()));
-            loginButtonSpinner.setLoading(false);
-
-            var hintPane = new HintPane(MessageDialogPane.MessageType.INFO);
-            hintPane.setText(i18n("account.methods.microsoft.hint"));
-            rootContainer.getChildren().add(hintPane);
-        } else if (currentStep instanceof Step.StartAuthorizationCodeLogin) {
-            loginButtonSpinner.setLoading(false);
+        if (currentStep instanceof Step.StartAuthorizationCodeLogin) {
+            loginButtonSpinner.setLoading(true);
             cancelAllTasks();
+            int currentAttempt = attempt;
 
             rootContainer.getChildren().add(new JFXSpinner());
 
             browserTaskExecutor = Task.supplyAsync(() -> Accounts.FACTORY_MICROSOFT.create(null, null, null, null, OAuth.GrantFlow.AUTHORIZATION_CODE))
-                    .whenComplete(Schedulers.javafx(), this::onLoginCompleted)
+                    .whenComplete(Schedulers.javafx(), (account, error) -> {
+                        if (currentAttempt == attempt) onLoginCompleted(account, error);
+                    })
                     .executor(true);
         } else if (currentStep instanceof Step.StartDeviceCodeLogin) {
             loginButtonSpinner.setLoading(true);
             cancelAllTasks();
+            int currentAttempt = attempt;
 
             rootContainer.getChildren().add(new JFXSpinner());
 
             deviceTaskExecutor = Task.supplyAsync(() -> Accounts.FACTORY_MICROSOFT.create(null, null, null, null, OAuth.GrantFlow.DEVICE))
-                    .whenComplete(Schedulers.javafx(), this::onLoginCompleted)
+                    .whenComplete(Schedulers.javafx(), (account, error) -> {
+                        if (currentAttempt == attempt) onLoginCompleted(account, error);
+                    })
                     .executor(true);
         } else if (currentStep instanceof Step.WaitForOpenBrowser wait) {
             btnLogin.setOnAction(e -> {
@@ -213,9 +197,7 @@ public class MicrosoftAccountLoginPane extends JFXDialogLayout implements Dialog
         } else if (currentStep instanceof Step.WaitForScanQrCode wait) {
             loginButtonSpinner.setLoading(true);
 
-            String scanUri = "https://www.microsoft.com/link".equals(wait.verificationUri())
-                    ? "https://www.microsoft.com/link?otc=" + wait.userCode()
-                    : wait.verificationUri();
+            String scanUri = wait.verificationUri();
 
             var deviceHint = new HintPane(MessageDialogPane.MessageType.INFO);
             deviceHint.setSegment(i18n("account.methods.microsoft.methods.device.hint",
@@ -256,18 +238,13 @@ public class MicrosoftAccountLoginPane extends JFXDialogLayout implements Dialog
             HintPane errHintPane = new HintPane(MessageDialogPane.MessageType.ERROR);
             errHintPane.setSegment(failed.message());
             rootContainer.getChildren().add(errHintPane);
-            if (Accounts.OAUTH_CALLBACK.getDistributionClientId().isBlank()) {
-                JFXHyperlink edit = new JFXHyperlink(i18n("hpcl.login.client.edit"));
-                edit.setOnAction(e -> this.step.set(new Step.Init()));
-                rootContainer.getChildren().add(edit);
-            }
         }
 
         var linkBox = new FlowPane(8, 8);
         linkBox.setAlignment(Pos.CENTER_LEFT);
         linkBox.setPrefWrapLength(500);
 
-        if (currentStep instanceof Step.Init || currentStep instanceof Step.StartAuthorizationCodeLogin || currentStep instanceof Step.WaitForOpenBrowser) {
+        if (currentStep instanceof Step.StartAuthorizationCodeLogin || currentStep instanceof Step.WaitForOpenBrowser || currentStep instanceof Step.LoginFailed) {
             JFXHyperlink useQrCode = new JFXHyperlink(i18n("account.methods.microsoft.methods.device"));
             useQrCode.setOnAction(e -> this.step.set(new Step.StartDeviceCodeLogin()));
             linkBox.getChildren().add(useQrCode);
@@ -289,6 +266,7 @@ public class MicrosoftAccountLoginPane extends JFXDialogLayout implements Dialog
     }
 
     private void cancelAllTasks() {
+        attempt++;
         if (browserTaskExecutor != null) browserTaskExecutor.cancel();
         if (deviceTaskExecutor != null) deviceTaskExecutor.cancel();
     }
@@ -301,6 +279,10 @@ public class MicrosoftAccountLoginPane extends JFXDialogLayout implements Dialog
 
     private void onLoginCompleted(MicrosoftAccount account, Exception exception) {
         if (exception == null) {
+            if (accountToRelogin != null && !accountToRelogin.getProfileID().equals(account.getProfileID())) {
+                step.set(new Step.LoginFailed(i18n("account.failed.wrong_account")));
+                return;
+            }
             boolean storageReadOnly = accountToRelogin != null
                     ? Accounts.isAccountFilesReadOnly(accountToRelogin)
                     : Accounts.isAccountFilesReadOnly(account);
@@ -344,9 +326,6 @@ public class MicrosoftAccountLoginPane extends JFXDialogLayout implements Dialog
     }
 
     private sealed interface Step {
-        final class Init implements Step {
-        }
-
         final class StartAuthorizationCodeLogin implements Step {
         }
 

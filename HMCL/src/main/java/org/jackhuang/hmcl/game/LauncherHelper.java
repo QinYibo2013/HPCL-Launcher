@@ -17,12 +17,12 @@
  */
 package org.jackhuang.hmcl.game;
 
-import com.jfoenix.controls.JFXButton;
 import javafx.stage.Stage;
 import org.jackhuang.hmcl.Launcher;
 import org.jackhuang.hmcl.auth.*;
 import org.jackhuang.hmcl.auth.authlibinjector.AuthlibInjectorDownloadException;
-import org.jackhuang.hmcl.auth.offline.OfflineAccount;
+import org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount;
+import org.jackhuang.hmcl.setting.Accounts;
 import org.jackhuang.hmcl.download.DefaultDependencyManager;
 import org.jackhuang.hmcl.download.DownloadProvider;
 import org.jackhuang.hmcl.download.LibraryAnalyzer;
@@ -85,7 +85,6 @@ public final class LauncherHelper {
     private final HMCLGameRepository repository;
     private Account account;
     private final String selectedVersion;
-    private Path scriptFile;
     private final GameSettings.Effective setting;
     private LauncherVisibility launcherVisibility;
     private boolean showLogs;
@@ -142,11 +141,6 @@ public final class LauncherHelper {
         // real TaskExecutor exists). HMCL's modal TaskExecutorDialogPane is
         // intentionally NOT shown here.
         launch0();
-    }
-
-    public void makeLaunchScript(Path scriptFile) {
-        this.scriptFile = Objects.requireNonNull(scriptFile);
-        launch();
     }
 
     private void launch0() {
@@ -234,7 +228,7 @@ public final class LauncherHelper {
                 .thenComposeAsync(() -> logIn(account).withStage("launch.state.logging_in"))
                 .thenComposeAsync(authInfo -> Task.supplyAsync(() -> {
                     LaunchOptions.Builder launchOptionsBuilder = repository.getLaunchOptions(
-                            selectedVersion, javaVersionRef.get(), repository.getBaseDirectory(), javaAgents, javaArguments, scriptFile != null);
+                            selectedVersion, javaVersionRef.get(), repository.getBaseDirectory(), javaAgents, javaArguments, false);
                     if (disableOfflineSkin) {
                         launchOptionsBuilder.setDaemon(false);
                     }
@@ -255,31 +249,16 @@ public final class LauncherHelper {
                                     ? null // Unnecessary to start listening to game process output when close launcher immediately after game launched.
                                     : new HMCLProcessListener(repository, version.get(), authInfo, launchOptions, launchingLatch, gameVersion.isPresent())
                     );
-                }).thenComposeAsync(launcher -> { // launcher is prev task's result
-                    if (scriptFile == null) {
-                        return Task.supplyAsync(launcher::launch);
-                    } else {
-                        return Task.supplyAsync(() -> {
-                            launcher.makeLaunchScript(scriptFile);
-                            return null;
-                        });
-                    }
-                }).thenAcceptAsync(process -> { // process is LaunchTask's result
-                    if (scriptFile == null) {
-                        PROCESSES.add(new WeakReference<>(process));
-                        if (launcherVisibility == LauncherVisibility.CLOSE)
-                            Launcher.stopApplication();
-                        else
-                            launchingStepsPane.setCancel(new TaskCancellationAction(it -> {
-                                process.stop();
-                                it.fireEvent(new DialogCloseEvent());
-                            }));
-                    } else {
-                        runLater(() -> {
-                            launchingStepsPane.fireEvent(new DialogCloseEvent());
-                            Controllers.dialog(i18n("version.launch_script.success", FileUtils.getAbsolutePath(scriptFile)));
-                        });
-                    }
+                }).thenComposeAsync(launcher -> Task.supplyAsync(launcher::launch))
+                .thenAcceptAsync(process -> {
+                    PROCESSES.add(new WeakReference<>(process));
+                    if (launcherVisibility == LauncherVisibility.CLOSE)
+                        Launcher.stopApplication();
+                    else
+                        launchingStepsPane.setCancel(new TaskCancellationAction(it -> {
+                            process.stop();
+                            it.fireEvent(new DialogCloseEvent());
+                        }));
                 }).withFakeProgress(
                         i18n("message.doing"),
                         () -> launchingLatch.getCount() == 0, 6.95
@@ -349,8 +328,8 @@ public final class LauncherHelper {
                                     message = i18n("assets.index.malformed");
                                 } else if (ex instanceof AuthlibInjectorDownloadException) {
                                     message = i18n("account.failed.injector_download_failure");
-                                } else if (ex instanceof CharacterDeletedException) {
-                                    message = i18n("account.failed.character_deleted");
+                                } else if (ex instanceof AuthenticationException authentication) {
+                                    message = Accounts.localizeErrorMessage(authentication);
                                 } else if (ex instanceof ResponseCodeException) {
                                     ResponseCodeException rce = (ResponseCodeException) ex;
                                     int responseCode = rce.getResponseCode();
@@ -382,7 +361,7 @@ public final class LauncherHelper {
                                     message = StringUtils.getStackTrace(ex);
                                 }
                                 Controllers.dialog(message,
-                                        scriptFile == null ? i18n("launch.failed") : i18n("version.launch_script.failed"),
+                                        i18n("launch.failed"),
                                         MessageType.ERROR);
                             }
                         }
@@ -728,42 +707,16 @@ public final class LauncherHelper {
         return future;
     }
 
+    /// All launch paths, including world quick play and exported instances, converge here.
     private Task<AuthInfo> logIn(Account account) {
-        return Task.composeAsync(() -> {
+        return Task.supplyAsync(() -> {
+            if (!(account instanceof MicrosoftAccount microsoft) || Accounts.OAUTH_CALLBACK.getClientId().isEmpty())
+                throw new OAuthServer.MicrosoftAuthenticationNotSupportedException();
             try {
-                if (disableOfflineSkin && account instanceof OfflineAccount offlineAccount)
-                    return Task.completed(offlineAccount.logInWithoutSkin());
-                else
-                    return Task.completed(account.logIn());
+                return microsoft.verifyForLaunch();
             } catch (CredentialExpiredException e) {
-                LOG.info("Credential has expired", e);
-
-                return Task.completed(DialogController.logIn(account));
-            } catch (AuthenticationException e) {
-                LOG.warning("Authentication failed, try skipping refresh", e);
-
-                CompletableFuture<Task<AuthInfo>> future = new CompletableFuture<>();
-                runInFX(() -> {
-                    JFXButton loginOfflineButton = new JFXButton(i18n("account.login.skip"));
-                    loginOfflineButton.setOnAction(event -> {
-                        try {
-                            future.complete(Task.completed(account.playOffline()));
-                        } catch (AuthenticationException e2) {
-                            future.completeExceptionally(e2);
-                        }
-                    });
-                    JFXButton retryButton = new JFXButton(i18n("account.login.retry"));
-                    retryButton.setOnAction(event -> {
-                        future.complete(logIn(account));
-                    });
-                    Controllers.dialog(new MessageDialogPane.Builder(i18n("account.failed.server_disconnected"), i18n("account.failed"), MessageType.ERROR)
-                            .addAction(loginOfflineButton)
-                            .addAction(retryButton)
-                            .addCancel(() ->
-                                    future.completeExceptionally(new CancellationException()))
-                            .build());
-                });
-                return Task.fromCompletableFuture(future).thenComposeAsync(task -> task);
+                // A successful interactive login has just checked ownership and profile.
+                return DialogController.logIn(microsoft);
             }
         });
     }
