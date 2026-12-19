@@ -253,10 +253,7 @@ public final class JavaManagementPage extends ListPageBase<JavaRuntime> {
             HBox.setHgrow(content, Priority.ALWAYS);
 
             BorderPane.setAlignment(content, Pos.CENTER);
-            var cup = new javafx.scene.shape.SVGPath();
-            cup.setContent("M3 8h13v3h2a2 2 0 0 0 0-4h-2V5h2a4 4 0 0 1 0 8h-2a6 6 0 0 1-6 5H9a6 6 0 0 1-6-6z M2 20h17v2H2z M7 2h2v4H7z M11 0h2v5h-2z");
-            cup.getStyleClass().add("hpcl-java-cup");
-            center.getChildren().setAll(cup, label, content);
+            center.getChildren().setAll(label, content);
             root.setCenter(center);
 
             HBox right = new HBox();

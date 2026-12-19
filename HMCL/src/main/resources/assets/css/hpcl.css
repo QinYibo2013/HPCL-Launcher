@@ -1985,7 +1985,6 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
    pinned near the bottom (Padding 30,0,30,15 in PCL2). */
 .launch-pane > .jfx-button .hpcl-launch-graphic { -fx-padding: 0; }
 
-.hpcl-java-cup { -fx-fill: -hpcl-c3; }
 .hpcl-success-badge {
     -fx-background-color: #dcf6e9;
     -fx-background-radius: 20;
