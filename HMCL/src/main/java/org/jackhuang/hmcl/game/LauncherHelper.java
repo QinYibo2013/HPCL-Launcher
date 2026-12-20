@@ -22,6 +22,7 @@ import org.jackhuang.hmcl.Launcher;
 import org.jackhuang.hmcl.auth.*;
 import org.jackhuang.hmcl.auth.authlibinjector.AuthlibInjectorDownloadException;
 import org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount;
+import org.jackhuang.hmcl.auth.offline.OfflineAccount;
 import org.jackhuang.hmcl.setting.Accounts;
 import org.jackhuang.hmcl.download.DefaultDependencyManager;
 import org.jackhuang.hmcl.download.DownloadProvider;
@@ -708,16 +709,25 @@ public final class LauncherHelper {
     }
 
     /// All launch paths, including world quick play and exported instances, converge here.
+    /// Microsoft accounts are verified for ownership when a client id is configured; offline and
+    /// external accounts are allowed to log in and launch as in upstream HMCL.
     private Task<AuthInfo> logIn(Account account) {
+        if (account instanceof MicrosoftAccount microsoft && !Accounts.OAUTH_CALLBACK.getClientId().isEmpty()) {
+            return Task.supplyAsync(() -> {
+                try {
+                    return microsoft.verifyForLaunch();
+                } catch (CredentialExpiredException e) {
+                    // A successful interactive login has just checked ownership and profile.
+                    return DialogController.logIn(microsoft);
+                }
+            });
+        }
+
         return Task.supplyAsync(() -> {
-            if (!(account instanceof MicrosoftAccount microsoft) || Accounts.OAUTH_CALLBACK.getClientId().isEmpty())
-                throw new OAuthServer.MicrosoftAuthenticationNotSupportedException();
-            try {
-                return microsoft.verifyForLaunch();
-            } catch (CredentialExpiredException e) {
-                // A successful interactive login has just checked ownership and profile.
-                return DialogController.logIn(microsoft);
-            }
+            if (disableOfflineSkin && account instanceof OfflineAccount offlineAccount)
+                return offlineAccount.logInWithoutSkin();
+            else
+                return account.logIn();
         });
     }
 

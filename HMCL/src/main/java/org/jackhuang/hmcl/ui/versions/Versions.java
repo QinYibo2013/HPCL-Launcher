@@ -326,16 +326,16 @@ public final class Versions {
         }
     }
 
-    /// Resume the requested launch only after a successful interactive Microsoft login.
+    /// Launch with the selected account; offline and external accounts are allowed.
     private static void ensureSelectedAccount(Consumer<Account> action) {
         Account account = Accounts.getSelectedAccount();
-        if (account instanceof MicrosoftAccount && !Accounts.OAUTH_CALLBACK.getClientId().isEmpty()) {
+        if (account != null) {
             action.accept(account);
             return;
         }
         Controllers.dialog(new MicrosoftAccountLoginPane(null, auth -> {
             Account selected = Accounts.getSelectedAccount();
-            if (selected instanceof MicrosoftAccount) Platform.runLater(() -> action.accept(selected));
+            if (selected != null) Platform.runLater(() -> action.accept(selected));
         }, null, false));
     }
 

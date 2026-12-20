@@ -414,7 +414,7 @@ public final class Accounts {
 
         getAuthlibInjectorServers().addListener(onInvalidating(Accounts::removeDanglingAuthlibInjectorAccounts));
 
-        if (selected != null && (!(selected instanceof MicrosoftAccount) || !OAUTH_CALLBACK.getClientId().isEmpty())) {
+        if (selected != null) {
             Account finalSelected = selected;
             Schedulers.io().execute(() -> {
                 try {
