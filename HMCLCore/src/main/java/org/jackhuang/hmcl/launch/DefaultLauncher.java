@@ -303,6 +303,19 @@ public class DefaultLauncher extends Launcher {
         // Provided Minecraft arguments
         Path gameAssets = repository.getActualAssetDirectory(version.getId(), version.getAssetIndex().getId());
         Map<String, String> configuration = getConfigurations();
+        // A Windows Java launcher may decode argv through the active ANSI code page.
+        // Keep classpath entries relative to the Unicode process working directory when needed.
+        if (OperatingSystem.CURRENT_OS == OperatingSystem.WINDOWS && System.getenv("HPCL_COMPAT_TITLE") != null) {
+            Path cwd = repository.getRunDirectory(version.getId()).toAbsolutePath().normalize();
+            Set<String> portableEntries = new java.util.LinkedHashSet<>();
+            for (String entry : classpath) {
+                Path item = Path.of(entry).toAbsolutePath().normalize();
+                if (cwd.getRoot().equals(item.getRoot()) && !OperatingSystem.NATIVE_CHARSET.newEncoder().canEncode(entry))
+                    portableEntries.add(cwd.relativize(item).toString());
+                else portableEntries.add(entry);
+            }
+            classpath = portableEntries;
+        }
         configuration.put("${classpath}", String.join(File.pathSeparator, classpath));
         configuration.put("${game_assets}", FileUtils.getAbsolutePath(gameAssets));
         configuration.put("${assets_root}", FileUtils.getAbsolutePath(gameAssets));

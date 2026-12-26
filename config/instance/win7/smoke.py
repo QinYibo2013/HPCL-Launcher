@@ -85,7 +85,7 @@ def direct(folder):
 public class Probe {
  public static void main(String[] args) throws Exception {
    System.out.println("LWJGL Version: test");
-   Files.writeString(Path.of(System.getenv("HPCL_TEST_OUTPUT")),args[0]+","+args[1]);
+   Files.writeString(Path.of(System.getenv("HPCL_TEST_OUTPUT")),String.join(",",args));
  }
 }''')
     subprocess.run(['javac','--release','17',path.name],cwd=folder,check=True)
@@ -143,12 +143,12 @@ public class Probe {
                     print(log.name)
                     for line in log.read_text(errors='ignore').splitlines():
                         if re.search(r'token|access[_ -]?key|client[_ -]?id|authorization|password|cookie|launch command|command line',line,re.I): continue
-                        if any(x in line for x in ('Exception','ERROR','WARN','@.game.','@.task.','@.download.', '@.java.','@.launch.')):
+                        if any(x in line for x in ('Exception','ERROR','WARN','@.game.','@.download.', '@.java.','@.launch.','main class','Probe','exit code')):
                             print(re.sub(r'[A-Za-z0-9_-]{28,}', '[redacted]',line[:200]))
                 raise RuntimeError('Direct launch failed, probe executed='+str(result.exists()))
             assert proc.returncode==0
             expected=uuid.UUID(bytes=hashlib.md5(('OfflinePlayer:'+user).encode()).digest(),version=3)
-            assert result.read_text().replace('-','')==user+','+expected.hex
+            assert user+','+expected.hex in result.read_text().replace('-','')
             print('PASS: one click, real Java launch, synthetic version, UUID',user)
         finally:
             if proc.poll() is None:

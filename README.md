@@ -122,3 +122,7 @@ cd HPCL-Launcher
 本项目按 [GNU GPL v3.0](LICENSE) 分发。再分发时请保留版权与许可声明，并按许可证提供对应源码。
 
 Minecraft 是 Mojang Studios 的商标。HPCL 是独立社区项目，与 Mojang Studios、Microsoft 无隶属或背书关系，也不代表 HMCL 或 PCL2 官方。请使用合法取得的游戏及资源。
+
+## 内核维护
+
+[上游来源、已移植内容、待处理差异和验证流程](docs/HMCL-SYNC.md)。本构建保留 HPCL 界面，兼容模式由独立启动窗口直接进入实例。标准与兼容模式均可选择 EXE 图标。Windows 加载器可能拒绝超过 4 GiB 的程序，请控制导出大小。
