@@ -22,7 +22,6 @@ import org.jackhuang.hmcl.addon.mod.LocalModFile;
 import org.jackhuang.hmcl.addon.mod.ModManager;
 import org.jackhuang.hmcl.setting.GameSettings;
 import org.jackhuang.hmcl.util.gson.JsonUtils;
-import org.jackhuang.hmcl.util.platform.Architecture;
 import org.jackhuang.hmcl.java.JavaRuntime;
 import org.jackhuang.hmcl.util.platform.OSVersion;
 import org.jackhuang.hmcl.util.platform.OperatingSystem;
@@ -120,19 +119,7 @@ public final class NativePatcher {
 
         // Try patch natives
 
-        OperatingSystem os = javaVersion.getPlatform().getOperatingSystem();
-        Architecture arch = javaVersion.getArchitecture();
-        GameVersionNumber gameVersionNumber = gameVersion != null ? GameVersionNumber.asGameVersion(gameVersion) : null;
-
         if (settings.getInheritable(GameSettings::notPatchNativesProperty))
-            return version;
-
-        if (arch.isX86() && (os == OperatingSystem.WINDOWS || os == OperatingSystem.LINUX || os == OperatingSystem.MACOS))
-            return version;
-
-        if (arch == Architecture.ARM64 && (os == OperatingSystem.MACOS || os == OperatingSystem.WINDOWS)
-                && gameVersionNumber != null
-                && gameVersionNumber.compareTo("1.19") >= 0)
             return version;
 
         Map<String, Library> replacements = getNatives(javaVersion.getPlatform());

@@ -15,15 +15,17 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+// SPDX-FileCopyrightText: Copyright (C) 2021 The HMCL Authors
+// SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-HMCL
 package org.jackhuang.hmcl.task;
 
 import com.google.gson.JsonParseException;
 import org.jackhuang.hmcl.util.Lang;
 
 import java.util.Collection;
-import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.Collections;
 import java.util.concurrent.*;
 
 import static org.jackhuang.hmcl.util.Lang.*;
@@ -36,8 +38,7 @@ import static org.jackhuang.hmcl.util.logging.Logger.LOG;
 public final class AsyncTaskExecutor extends TaskExecutor {
 
     private CompletableFuture<Boolean> future;
-
-    /// Only interrupt threads while owned by this executor's network transfers.
+    /// HPCL interrupts only workers currently performing a download.
     private final Map<Thread, FetchTask<?>> downloads = new IdentityHashMap<>();
 
     public AsyncTaskExecutor(Task<?> task) {
@@ -70,7 +71,10 @@ public final class AsyncTaskExecutor extends TaskExecutor {
                     return success;
                 })
                 .exceptionally(e -> {
-                    Lang.handleUncaughtException(resolveException(e));
+                    Throwable resolved = resolveException(e);
+                    if (resolved instanceof OutOfMemoryError)
+                        taskListeners.forEach(it -> it.onStop(false, this));
+                    Lang.handleUncaughtException(resolved);
                     return false;
                 });
         return this;
@@ -91,12 +95,11 @@ public final class AsyncTaskExecutor extends TaskExecutor {
         return false;
     }
 
+    /// Requests cancellation, including before execution starts. Cancellation before start prevents
+    /// task bodies from executing, but the executor must still be started to deliver stop notifications.
+    /// Already running task bodies may finish before execution observes the request.
     @Override
     public synchronized void cancel() {
-        if (future == null) {
-            throw new IllegalStateException("Cannot cancel a not started TaskExecutor");
-        }
-
         if (cancelled) return;
         cancelled = true;
         downloads.forEach((thread, fetch) -> {
@@ -217,6 +220,8 @@ public final class AsyncTaskExecutor extends TaskExecutor {
                         }
 
                         task.setState(Task.TaskState.FAILED);
+                    } else if (resolved instanceof OutOfMemoryError e) {
+                        handleOutOfMemoryError(task, e);
                     }
 
                     throw new CompletionException(resolved); // rethrow error
@@ -265,11 +270,8 @@ public final class AsyncTaskExecutor extends TaskExecutor {
                     return CompletableFuture.runAsync(wrap(() -> {
                         task.setState(Task.TaskState.RUNNING);
                         taskListeners.forEach(it -> it.onRunning(task));
-                        if (task instanceof FetchTask<?> fetch) {
-                            executeDownload(fetch);
-                        } else {
-                            task.execute();
-                        }
+                        if (task instanceof FetchTask<?> fetch) executeDownload(fetch);
+                        else task.execute();
                     }), task.getExecutor()).whenComplete((unused, throwable) -> {
                         task.setState(Task.TaskState.EXECUTED);
                         rethrow(throwable);
@@ -332,6 +334,8 @@ public final class AsyncTaskExecutor extends TaskExecutor {
                         taskListeners.forEach(it -> it.onFailed(task, e));
 
                         task.setState(Task.TaskState.FAILED);
+                    } else if (resolved instanceof OutOfMemoryError e) {
+                        handleOutOfMemoryError(task, e);
                     }
 
                     throw new CompletionException(resolved); // rethrow error
@@ -344,6 +348,16 @@ public final class AsyncTaskExecutor extends TaskExecutor {
         } else {
             return executeNormalTask(parentTask, task);
         }
+    }
+
+    /// Completes the failed task lifecycle while preserving the original error for the global handler.
+    private void handleOutOfMemoryError(Task<?> task, OutOfMemoryError error) {
+        Exception taskException = new Exception(error);
+        task.setException(taskException);
+        exception = taskException;
+        task.fireDoneEvent(this, true);
+        taskListeners.forEach(it -> it.onFailed(task, error));
+        task.setState(Task.TaskState.FAILED);
     }
 
     private void checkCancellation() {

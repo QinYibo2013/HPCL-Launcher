@@ -344,7 +344,7 @@ public final class Launcher extends Application {
 
     @Override
     public void stop() throws Exception {
-        Controllers.onApplicationStop();
+        if (!Controllers.isInstanceSession()) Controllers.onApplicationStop();
         FileSaver.shutdown();
         LOG.shutdown();
     }
@@ -355,6 +355,7 @@ public final class Launcher extends Application {
             return;
         }
 
+        org.jackhuang.hmcl.util.io.TLSSecurity.install();
         Thread.setDefaultUncaughtExceptionHandler(CRASH_REPORTER);
         AsyncTaskExecutor.setUncaughtExceptionHandler(new CrashReporter(false));
 
