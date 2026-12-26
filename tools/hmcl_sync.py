@@ -29,12 +29,12 @@ def write_report(lines):
             out.write(report[:100000])
 
 def classify(path, custom):
-    if any(path.startswith(c) for c in custom):
-        return '保留 HPCL 改动，人工适配'
     if '/ui/' in path or '/theme/' in path:
         return '界面，仅评估业务逻辑'
     if '/upgrade/' in path or path.endswith(('.png','.ico','.svg')) or '/branding/' in path:
         return '排除品牌、图标和更新渠道'
+    if any(path.startswith(c) for c in custom):
+        return '保留 HPCL 改动，人工适配'
     if path.endswith(('.toml','.gradle.kts','.gradle')):
         return '依赖，人工兼容性测试'
     if path.startswith(ROOTS) and SAFE.fullmatch(path) and '..' not in path:
@@ -69,8 +69,9 @@ def main():
     stable=git('rev-parse','refs/hmcl/stable^{commit}')
     dev=git('rev-parse','refs/hmcl/dev')
     base=lock['reviewedSha']
-    if opt.prepare and os.environ.get('GITHUB_ACTIONS') and not opt.tag and lock.get('candidate'):
-        raise RuntimeError('已有候选等待人工确认，请先完成审查')
+    # Only a human-reviewed merge can advance the comparison point.
+    if lock.get('candidate'):
+        base=lock['candidate']['source']
     target=opt.commit or stable
     if not all(re.fullmatch('[a-f0-9]{40}',x) for x in (base,target)): raise ValueError('Full SHA required')
     git('merge-base','--is-ancestor',target,stable)
@@ -86,19 +87,25 @@ def main():
         lines+=['## '+title+'提交记录']
         for line in git('log','--format=%h %s',start+'..'+end).splitlines():
             lines.append('    '+line[:240])
+    lines += ['## 已审查但未完成迁移的范围']
+    lines.extend('    '+item for item in lock.get('deferred',[]))
+    lines.extend('    '+item for item in lock.get('candidate',{}).get('unresolved',[]))
     lines += ['## 开发分支文件变动（不自动移植）']
     for path in git('diff','--no-renames','--name-only',stable,dev).splitlines():
         lines.append('    '+classify(path,lock['custom'])+'  '+path)
     paths=git('diff','--no-renames','--name-only',base,target).splitlines()
     lines+=['## 文件分类', '']
+    def snapshot(rev):
+        return {line.split('\t',1)[1]: line for line in git('ls-tree','-r',rev,'--','HMCLCore','HMCLBoot').splitlines() if '\t' in line}
+    before,local_tree,after=(snapshot(rev) for rev in (base,'HEAD',target)) if paths else ({},{},{})
     plan=[]
     unresolved=[]
     for path in paths:
         kind=classify(path,lock['custom'])
         if kind=='内核候选':
-            old=git('ls-tree',base,'--',path)
-            local=git('ls-tree','HEAD','--',path)
-            new=git('ls-tree',target,'--',path)
+            old=before.get(path,'')
+            local=local_tree.get(path,'')
+            new=after.get(path,'')
             if local==new: kind='已一致'
             elif old!=local or not new.startswith('100644 blob ') or Path(path).resolve()!=Path.cwd()/path:
                 kind='冲突、删除或特殊文件，保留本地'
@@ -118,6 +125,7 @@ def main():
         if not git('ls-tree','HEAD','--',p) and os.path.lexists(p):
             raise RuntimeError('Untracked path conflict: '+p)
     git('restore','--source='+target,'--staged','--worktree','--',*plan)
+    unresolved=sorted(set(unresolved+lock.get('candidate',{}).get('unresolved',[]))-set(plan))
     lock['candidate']={'source':target,'tag':tag,'date':date,'files':plan,'unresolved':unresolved}
     LOCK.write_text(json.dumps(lock,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     git('add','--',str(LOCK))
