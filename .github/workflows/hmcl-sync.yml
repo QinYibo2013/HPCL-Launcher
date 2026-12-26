@@ -1,0 +1,84 @@
+name: HMCL upstream check
+on:
+  schedule:
+    - cron: '18 3 * * *'
+  workflow_dispatch:
+  push:
+    branches: [build, 'sync/hmcl-*']
+    paths: ['.github/workflows/hmcl-sync.yml', 'config/hmcl-core.json', 'tools/hmcl_sync.py']
+concurrency:
+  group: hmcl-review-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  report:
+    if: github.repository == 'QinYibo2013/HPCL-Launcher'
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.plan.outputs.changed }}
+      target: ${{ steps.plan.outputs.target }}
+      tag: ${{ steps.plan.outputs.tag }}
+      tree: ${{ steps.plan.outputs.tree }}
+      date: ${{ steps.plan.outputs.date }}
+      branch: ${{ steps.plan.outputs.branch }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: plan
+        run: python3 tools/hmcl_sync.py --prepare
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hmcl-report
+          path: hmcl-report.md
+      - if: steps.plan.outputs.changed == 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '21'
+          java-package: jdk+fx
+      - if: steps.plan.outputs.changed == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-mingw-w64-x86-64-posix cmake ninja-build
+          ./gradlew :HMCLCore:test :HMCLBoot:test :HMCL:test :HMCL:shadowJar -PbuildCompat=true --no-daemon
+  propose:
+    needs: report
+    if: needs.report.outputs.changed == 'true' && github.event_name != 'push' && github.ref_name == github.event.repository.default_branch
+    permissions:
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.report.outputs.tag }}
+      TARGET: ${{ needs.report.outputs.target }}
+      EXPECTED: ${{ needs.report.outputs.tree }}
+      BRANCH: ${{ needs.report.outputs.branch }}
+      DATE: ${{ needs.report.outputs.date }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Recreate verified tree in a fresh checkout
+        run: |
+          python3 tools/hmcl_sync.py --prepare --tag "$TAG" --commit "$TARGET" --date "$DATE"
+          test "$(git write-tree)" = "$EXPECTED"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Review HMCL $TAG compatible changes ($TARGET)"
+      - name: Create review branch and PR without overwriting existing work
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh auth setup-git
+          existing=$(git ls-remote --heads origin "refs/heads/$BRANCH" | cut -f1)
+          if [ -z "$existing" ]; then
+            git push origin "HEAD:refs/heads/$BRANCH"
+          else
+            git fetch origin "refs/heads/$BRANCH"
+            test "$(git rev-parse FETCH_HEAD^{tree})" = "$EXPECTED" || { echo '已有分支内容不同，保留并等待人工处理'; exit 1; }
+          fi
+          test -z "$(gh pr list --head "$BRANCH" --state all --json number --jq '.[].number')" || exit 0
+          gh pr create --draft --head "$BRANCH" --base "$GITHUB_REF_NAME" --title "审查 HMCL $TAG 增量同步" --body "本次候选已通过编译与测试。请核对差异及未同步项，审查通过后单独更新基线记录。报告 $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

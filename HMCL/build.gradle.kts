@@ -167,7 +167,13 @@ tasks.compileJava {
     options.compilerArgs.addAll(addOpens.map { "--add-exports=$it=ALL-UNNAMED" })
 }
 
+val coreLock = groovy.json.JsonSlurper().parse(rootProject.file("config/hmcl-core.json")) as Map<*, *>
 val hmclProperties = buildList {
+    add("hpcl.core.version" to coreLock["version"].toString())
+    add("hpcl.core.sha" to coreLock["baselineSha"].toString())
+    add("hpcl.core.sync" to (coreLock["syncedAt"]?.toString() ?: "-"))
+    add("hpcl.core.partial" to (coreLock["selectedSource"]?.toString() ?: "-"))
+    add("hpcl.core.source" to coreLock["reviewedSha"].toString())
     add("hmcl.version" to project.version.toString())
     add("hmcl.add-opens" to addOpens.joinToString(" "))
     System.getenv("GITHUB_SHA")?.let {

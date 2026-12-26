@@ -12,6 +12,11 @@ tasks.compileJava {
 }
 
 dependencies {
+    api(libs.commonmark)
+    api(libs.commonmark.autolink)
+    api(libs.commonmark.underline)
+    api(libs.commonmark.strikethrough)
+    api(libs.commonmark.table)
     api(libs.kala.compress.zip)
     api(libs.kala.compress.tar)
     api(libs.simple.png.javafx)

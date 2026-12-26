@@ -142,7 +142,17 @@ public final class AboutPage extends SpinnerPane {
             pcl.setTitle(i18n("about.hpcl.upstream.pcl"));
             pcl.setSubtitle(i18n("about.hpcl.upstream.pcl.statement"));
 
-            upstream.getContent().setAll(hmcl, pcl);
+            var base = LineButton.createExternalLinkButton("https://github.com/HMCL-dev/HMCL/commit/" + Metadata.CORE_SHA);
+            base.setLargeTitle(true);
+            base.setTitle("HMCL 内核基线 " + Metadata.UPSTREAM_VERSION);
+            base.setSubtitle("提交 " + Metadata.CORE_SHA.substring(0, Math.min(12, Metadata.CORE_SHA.length())));
+            var history = LineButton.createExternalLinkButton("https://github.com/QinYibo2013/HPCL-Launcher/blob/sync/hmcl-3.17.3/docs/HMCL-SYNC.md");
+            history.setLargeTitle(true);
+            history.setTitle("查看内核更新记录");
+            history.setSubtitle("部分移植 " + Metadata.CORE_PARTIAL + " · " +
+                    Metadata.CORE_REVIEW.substring(0, Math.min(12, Metadata.CORE_REVIEW.length())) +
+                    " · " + ("-".equals(Metadata.CORE_DATE) ? "待验证" : Metadata.CORE_DATE));
+            upstream.getContent().setAll(base, history, hmcl, pcl);
         }
 
         ComponentList deps = loadIconedTwoLineList("/assets/about/deps.json");

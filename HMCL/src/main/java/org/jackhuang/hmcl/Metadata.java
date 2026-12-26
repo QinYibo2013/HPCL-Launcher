@@ -40,7 +40,15 @@ public final class Metadata {
     /// The upstream project this launcher is derived from (GPLv3 attribution).
     public static final String UPSTREAM_NAME = "Hello Minecraft! Launcher";
     /// The upstream release this fork is based on.
-    public static final String UPSTREAM_VERSION = "3.16.4";
+    public static final String UPSTREAM_VERSION = JarUtils.getAttribute("hpcl.core.version", "@develop@");
+    /// Upstream base commit, independent from the HPCL build number.
+    public static final String CORE_SHA = JarUtils.getAttribute("hpcl.core.sha", "-");
+    /// Last verified integration date.
+    public static final String CORE_DATE = JarUtils.getAttribute("hpcl.core.sync", "-");
+    /// Source of selective backports only.
+    public static final String CORE_PARTIAL = JarUtils.getAttribute("hpcl.core.partial", "-");
+    /// Last upstream revision assessed.
+    public static final String CORE_REVIEW = JarUtils.getAttribute("hpcl.core.source", "-");
     public static final String VERSION = System.getProperty("hmcl.version.override", JarUtils.getAttribute("hmcl.version", "@develop@"));
 
     public static final String TITLE = NAME + " " + VERSION;
