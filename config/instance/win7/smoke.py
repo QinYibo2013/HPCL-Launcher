@@ -87,9 +87,9 @@ public class Probe {
    Files.writeString(Path.of(System.getenv("HPCL_TEST_OUTPUT")),args[0]+","+args[1]);
  }
 }''')
-    subprocess.run(['javac','--release','17',str(path)],check=True)
+    subprocess.run(['javac','--release','17',path.name],cwd=folder,check=True)
     jar = version / (name+'.jar')
-    subprocess.run(['jar','cf',str(jar),'-C',str(folder),'Probe.class'],check=True)
+    subprocess.run(['jar','cf',str(jar.relative_to(folder)),'Probe.class'],cwd=folder,check=True)
     idx = game / 'assets' / 'indexes' / 'probe.json'
     idx.parent.mkdir(parents=True)
     idx.write_text('{"objects":{}}')

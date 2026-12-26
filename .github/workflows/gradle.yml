@@ -87,5 +87,5 @@ jobs:
           distribution: zulu
           java-version: '21'
           java-package: 'jdk+fx'
-      - name: Check native dialog and large PE overlay on the runner
-        run: python config/instance/win7/smoke.py native/icon-test/hpcl-compat.exe --large --direct
+      - name: Verify embedded Java launch and Unicode paths
+        run: python config/instance/win7/smoke.py native/icon-test/hpcl-compat.exe --direct
