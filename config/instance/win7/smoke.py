@@ -120,15 +120,20 @@ public class Probe {
                 if window: break
                 time.sleep(.1)
             assert window
-            ui.SetWindowTextW(ui.GetDlgItem(window,105),user)
+            edit=ui.GetDlgItem(window,105)
+            value=c.create_unicode_buffer(user)
+            assert ui.SendMessageW(edit,0x000c,0,c.addressof(value))
+            actual=c.create_unicode_buffer(64)
+            ui.SendMessageW(edit,0x000d,len(actual),c.addressof(actual))
+            assert actual.value==user
             ui.PostMessageW(window,0x111,1,0)
-            for _ in range(300):
+            for _ in range(240):
                 if proc.poll() is not None: break
                 if ui.FindWindowW('#32770',name) and ui.GetDlgItem(window,114) and ui.IsWindowVisible(w.HWND(ui.GetDlgItem(window,114))): break
                 time.sleep(.2)
             if proc.poll() is None or not result.exists():
                 buf=c.create_unicode_buffer(256)
-                ui.GetWindowTextW(ui.GetDlgItem(window,109),buf,len(buf))
+                ui.SendMessageW(ui.GetDlgItem(window,109),0x000d,len(buf),c.addressof(buf))
                 print('Native status',buf.value)
                 subprocess.run(['powershell','-NoProfile','-Command','Get-Process java,javaw -ErrorAction SilentlyContinue | Select ProcessName,MainWindowTitle; if (Get-Process java -ErrorAction SilentlyContinue) { jps -l }'])
                 cache = Path(os.environ['LOCALAPPDATA']) / 'HPCL' / 'Compat'

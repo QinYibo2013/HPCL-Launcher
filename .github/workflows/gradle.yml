@@ -2,8 +2,8 @@ name: Java CI
 
 on:
   push:
-    branches: [build]
-    paths-ignore: ['.github/workflows/core-inspect.yml']
+    branches: [build, 'sync/hmcl-*']
+    paths-ignore: ['.github/workflows/core-inspect.yml', 'config/instance/win7/smoke.py', '.github/workflows/win-fixture.yml']
 
 permissions:
   contents: read
