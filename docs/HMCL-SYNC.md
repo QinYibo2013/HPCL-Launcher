@@ -2,7 +2,15 @@
 
 本分支的稳定内核基线为 [3.16.4](https://github.com/HMCL-dev/HMCL/tree/fbcc17472f08e877d60d6b715734e8054e9e61ee)，移植目标为 [3.17.3](https://github.com/HMCL-dev/HMCL/tree/b81196481bdbc4d1efe5c7dcb5fe5ab0dc35d6ce)。未完成全量迁移。HPCL 应用版本由原 Gradle 流程生成。
 
-## 本次移植
+## win-core 开发更新
+
+- 将游戏实例清单、补丁、组件分析、Quick Play 服务器参数、启动类路径及 JVM 参数生成迁入 3.17.3 的启动链。LaunchGameInstance 在启动时保留 HPCL 实例隔离、原生库补丁与 Windows 中文路径处理。旧版 Version 仍由安装和编辑流程使用。
+- 迁移 WebURL 请求、查询参数处理、文本编码检测与安全写入。保留 HPCL 的微软账户所有权及资料校验，未引入其他启动器的应用身份。
+- 兼容外壳先校验便携 Java，再探测运行环境，最后准备游戏和启动文件。Windows 7、真实游戏、各加载器和在线授权未在本次构建中测试。
+- win-core.yml 从 HPCL_BUILD_MICROSOFT_CLIENT_ID 读取应用标识，未设置时使用本项目固定审核提交中的公开注册信息。构建会检查打包后的值，不保存客户端密钥。桌面公共应用标识能从成品读取。
+- 自动检查已部署至 main，参见 [运行记录](https://github.com/QinYibo2013/HPCL-Launcher/actions/runs/51933695239)。日常审查不自动合并或发布。
+
+## 此前移植
 
 - 更新 Windows、Linux、macOS 系统、内存、显卡和 CPU 检测，更新 AMD 及 Mac 型号数据。
 - 使用上游游戏 JAR 识别、客户端摘要及版本别名表。保留实例目录及旧版 Version 合并规则。原流程已将补丁库排在父版本前面。
@@ -12,7 +20,7 @@
 
 ## 待人工适配
 
-HMCL 3.17.3 将 Version 与仓库相关 API 更换为 GameInstance、GameInstanceManifest、草稿和快照。下载源、模组加载器和整合包依赖这一套接口。直接替换还会移除旧事件总线、LibraryAnalyzer 及部分下载器，导致 HPCL 的主页、导出和安装入口无法编译。未导入这些破坏性变更。WebURL、DownloadCandidates、账户存储及新版登录流程也需独立迁移验证。开发分支以报告形式跟踪。不得据此宣称已获得所有上游修复。
+实例启动使用新版接口。完整的仓库快照和草稿写入、加载器安装器、DownloadCandidates、账户存储、崩溃分析及整合包管理还有旧接口调用。需完成这些迁移后才能切换完整内核基线。
 
 ## 运维
 

@@ -14,10 +14,11 @@
     "Task termination handling",
     "Manifest, patch and instance ID parsing in DefaultGameRepository",
     "WebURL transport for network requests and Microsoft service",
-    "File encoding detection and safe writes"
+    "File encoding detection and safe writes",
+    "GameInstance launch view, component analyzer and 3.17.3 DefaultLauncher, Quick Play and BootstrapLauncher classpath handling"
   ],
   "deferred": [
-    "Full GameInstance repository lifecycle, loader installation and legacy Version consumers",
+    "Repository snapshot and draft writers, legacy install, modpack and download API callers",
     "DownloadCandidates and remaining URI callers",
     "Microsoft and external authentication integration",
     "UI, brand and update provider are intentionally local"

@@ -50,7 +50,7 @@ jobs:
               for p in ('assets/hpcl-compat.exe','assets/instance-bootstrap.exe'):
                   with z.open(p) as f:
                       assert f.read(2)==b'MZ'
-              for c in ('game/GameInstanceManifest','ui/InstanceSession','ui/export/ExeIcon'):
+              for c in ('game/GameInstanceManifest','game/LaunchGameInstance','launch/DefaultLauncher','ui/InstanceSession','ui/export/ExeIcon'):
                   z.getinfo('org/jackhuang/hmcl/'+c+'.class')
               print('Client ID, instance API and Windows entry points present:',jar,os.stat(jar).st_size)
           PY

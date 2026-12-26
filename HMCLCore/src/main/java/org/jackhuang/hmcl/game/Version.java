@@ -556,4 +556,21 @@ public class Version implements Comparable<Version>, Validation {
                 m.minimumLauncherVersion(),
                 m.hidden(), null, null);
     }
+
+    public GameInstanceManifest toManifest() {
+        return new GameInstanceManifest(new GameInstanceID(id), minecraftArguments, arguments, mainClass,
+                inheritsFrom == null ? null : new GameInstanceID(inheritsFrom),
+                jar == null ? null : new GameInstanceID(jar), assetIndex, assets,
+                complianceLevel, javaVersion, libraries, compatibilityRules, downloads, logging,
+                type, time, releaseTime, minimumLauncherVersion,
+                root, hidden, patches == null ? null : patches.stream().map(Version::toInstancePatch).toList(), null);
+    }
+
+    private GameInstancePatch toInstancePatch() {
+        return new GameInstancePatch(id, version, priority, minecraftArguments, arguments, mainClass,
+                inheritsFrom == null ? null : new GameInstanceID(inheritsFrom),
+                jar == null ? null : new GameInstanceID(jar), assetIndex, assets,
+                complianceLevel, javaVersion, libraries, compatibilityRules, downloads, logging,
+                type, time, releaseTime, minimumLauncherVersion, hidden, null);
+    }
 }

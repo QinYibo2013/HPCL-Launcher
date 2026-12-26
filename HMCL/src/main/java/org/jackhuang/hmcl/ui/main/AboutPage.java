@@ -146,7 +146,7 @@ public final class AboutPage extends SpinnerPane {
             base.setLargeTitle(true);
             base.setTitle("HMCL 内核基线 " + Metadata.UPSTREAM_VERSION);
             base.setSubtitle("提交 " + Metadata.CORE_SHA.substring(0, Math.min(12, Metadata.CORE_SHA.length())));
-            var history = LineButton.createExternalLinkButton("https://github.com/QinYibo2013/HPCL-Launcher/blob/sync/hmcl-3.17.3/docs/HMCL-SYNC.md");
+            var history = LineButton.createExternalLinkButton("https://github.com/QinYibo2013/HPCL-Launcher/blob/" + (Metadata.GITHUB_SHA == null ? "win-core" : Metadata.GITHUB_SHA) + "/docs/HMCL-SYNC.md");
             history.setLargeTitle(true);
             history.setTitle("查看内核更新记录");
             history.setSubtitle("部分移植 " + Metadata.CORE_PARTIAL + " · " +

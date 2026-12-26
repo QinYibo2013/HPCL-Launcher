@@ -232,6 +232,10 @@ public final class World {
         return getGameVersion() != null && getGameVersion().isAtLeast("1.20", "23w14a");
     }
 
+    public static boolean supportQueryArgServerAddress(GameVersionNumber version) {
+        return version != null && version.compareTo("26.4-snapshot-1") >= 0;
+    }
+
     public static boolean supportQuickPlay(GameVersionNumber gameVersionNumber) {
         return gameVersionNumber != null && gameVersionNumber.isAtLeast("1.20", "23w14a");
     }
