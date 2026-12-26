@@ -16,6 +16,18 @@ HPCL 是一款独立的 Minecraft: Java Edition 启动器。它基于 [HMCL](htt
 
 > **选择下载版本**　请认准标题中的版本号和代码提交。标有 `Ownership Review` 的独立送审包仅供审核，与本分支的功能和账户规则不同。
 
+## HPCL-3.17.2 · 协作版预发布
+
+**[下载 JAR](https://github.com/QinYibo2013/HPCL-Launcher/releases/download/HPCL-3.17.2/HPCL-3.17.2.jar)** · [Windows EXE](https://github.com/QinYibo2013/HPCL-Launcher/releases/download/HPCL-3.17.2/HPCL-3.17.2.exe) · [全部平台、更新说明和校验值](https://github.com/QinYibo2013/HPCL-Launcher/releases/tag/HPCL-3.17.2)
+
+推荐使用带 JavaFX 的 Java 21，最低 Java 17。发布包已内置微软登录所需的 HPCL 公共客户端 ID，无需自己申请或填写。首次登录仍需在微软官方页面授权，游戏所有权由 Minecraft 服务验证。CurseForge 需要单独配置。
+
+本版已接入 HMCL 3.17.3 的游戏启动、实例清单解析和部分网络处理，完整内核迁移仍在进行。Windows 兼容模式会先检查 Java，再准备游戏文件。进入「版本管理 → 管理 → 打包为单个文件」可选择模式、图标与便携 Java。Windows 7、10、11 真机与实际游戏启动仍待验证。
+
+协作版请从上方链接更新。内置更新检查仍指向 KJLLin 上游。
+
+[查看此版本源码](https://github.com/QinYibo2013/HPCL-Launcher/tree/HPCL-3.17.2) · [内核迁移记录](https://github.com/QinYibo2013/HPCL-Launcher/blob/HPCL-3.17.2/docs/HMCL-SYNC.md) · [上游自动检查说明](docs/HMCL-AUTOMATION.md)
+
 <a id="quick-start"></a>
 
 ## 快速开始
@@ -31,7 +43,7 @@ HPCL 是一款独立的 Minecraft: Java Edition 启动器。它基于 [HMCL](htt
 | `HPCL-*.sh` | Linux、macOS | 为脚本添加执行权限后运行 |
 | `HPCL-*.deb` | Debian、Ubuntu | 使用系统软件安装器安装 |
 
-**如何核对下载文件？** 将计算结果与同一版本的 `SHA256SUMS.txt` 对照。Windows PowerShell 使用 `Get-FileHash .\文件名.jar -Algorithm SHA256`，macOS 使用 `shasum -a 256 文件名.jar`，Linux 使用 `sha256sum 文件名.jar`。`HPCL-source.dat` 是 tar.gz 格式的源码快照，开发者可用 `tar -xzf HPCL-source.dat` 解压到空目录。
+**如何核对下载文件？** 将计算结果与同一版本发布说明末尾的 SHA-256 对照。Windows PowerShell 使用 `Get-FileHash .\文件名.jar -Algorithm SHA256`，macOS 使用 `shasum -a 256 文件名.jar`，Linux 使用 `sha256sum 文件名.jar`。源码可在发布页的 Source code 中下载。
 
 ## 常用功能
 
@@ -46,26 +58,23 @@ HPCL 是一款独立的 Minecraft: Java Edition 启动器。它基于 [HMCL](htt
 
 单文件打包支持「优先包内 Java」「每次询问」「优先本机 Java」。需要随包提供运行时时，请使用允许再分发且与目标环境兼容的 Windows 便携 Java。**发布前请检查授权和隐私**，尤其是模组、资源包、截图、存档和服务器地址。实例包不授予游戏所有权，也不应包含登录令牌。
 
-## 当前版本的账户变化
+## 账户与登录
 
-[查看 `cf4a037` 到 `cc52dbb` 的差异](https://github.com/QinYibo2013/HPCL-Launcher/compare/cf4a03702bf562ab3255b9ff8b0b1e661af969c1...cc52dbb556028cd3ffbee240b07dbfcb6300de3c)
-
-- 本地账户和外置认证账户现在可以使用各自的登录流程启动游戏。这些账户不会获得微软正版身份。外置账户依赖所选认证服务，服务器仍可要求正版身份验证。
-- 微软账户仍需完成微软授权和 Minecraft 服务验证。此变更没有修复微软账户断网启动问题。
-- 相比 `cf4a037`，本次没有更换内核，也没有改动界面、下载或导出功能。
+- 本地账户和外置认证账户沿用各自的启动流程，不会获得微软正版身份。服务器仍可要求正版验证。
+- 微软账户需要完成官方授权和 Minecraft 服务验证。头像缓存仅用于显示，不能替代身份验证。
 
 <a id="credentials"></a>
 
 ## 登录与下载源
 
-微软登录和 CurseForge 是两项独立服务。缺少 CurseForge 配置时仍可使用 Modrinth。
+使用上方预发布包时，无需设置微软登录环境变量。下表适用于自行构建或需要覆盖默认配置的用户。缺少 CurseForge 配置时仍可使用 Modrinth。
 
 | 功能 | 运行时配置 | 自行构建 |
 | --- | --- | --- |
 | 微软登录 | 环境变量 `HPCL_MICROSOFT_CLIENT_ID` | `HPCL_BUILD_MICROSOFT_CLIENT_ID` 或用 `HPCL_MICROSOFT_CLIENT_ID_FILE` 指向仓库外的文件 |
 | CurseForge | JVM 属性 `hmcl.curseforge.apikey` | `CURSEFORGE_API_KEY`，仅用于获准的构建 |
 
-自建微软登录需要在 [Microsoft Entra](https://entra.microsoft.com/) 注册桌面公共客户端，配置 `http://localhost/auth-response` 回调。如使用设备代码登录，请启用公共客户端流。应用需获准访问 Minecraft Java 服务，详见 [Minecraft Java 应用审核](https://aka.ms/mce-reviewappid)。登录时只在微软官方页面完成授权。CurseForge 的 API 访问请参阅 [开发者控制台](https://console.curseforge.com/)。
+自行注册应用时，请在 [Microsoft Entra](https://entra.microsoft.com/) 注册桌面公共客户端，配置 `http://localhost/auth-response` 回调。如使用设备代码登录，请启用公共客户端流。应用需获准访问 Minecraft Java 服务，详见 [Minecraft Java 应用审核](https://aka.ms/mce-reviewappid)。登录时只在微软官方页面完成授权。CurseForge 的 API 访问请参阅 [开发者控制台](https://console.curseforge.com/)。
 
 客户端 ID 是公开标识，可从构建产物中读取。请勿使用第三方应用标识、添加客户端密钥，或把令牌、密钥和账户文件提交到仓库。**构建时写入的 API Key 同样可以从包中提取**，切勿将包含私人密钥的构建公开分发。
 
@@ -79,17 +88,19 @@ HPCL 是一款独立的 Minecraft: Java Edition 启动器。它基于 [HMCL](htt
 
 ## 从源码构建
 
+`main` 和预发布版的开发进度不同。要构建 HPCL-3.17.2，请检出同名标签。包含 Windows 兼容外壳的构建需要 MinGW-w64、CMake 和 Ninja，具体参数见[该版本构建工作流](https://github.com/QinYibo2013/HPCL-Launcher/blob/HPCL-3.17.2/.github/workflows/publish-3172.yml)。自行构建时请提供获准使用的应用配置。
+
 使用带 JavaFX 的 JDK 21（例如 Zulu FX 或 Liberica Full）。仓库自带 Gradle Wrapper。Windows 下可将 `./gradlew` 替换为 `.\gradlew.bat`。
 
 ```bash
-git clone https://github.com/QinYibo2013/HPCL-Launcher.git
+git clone --branch HPCL-3.17.2 https://github.com/QinYibo2013/HPCL-Launcher.git
 cd HPCL-Launcher
 
 # 只构建可运行的 JAR
-./gradlew :HMCL:shadowJar
+./gradlew :HMCL:shadowJar -PbuildCompat=true
 
 # 同时生成 JAR、EXE、SH 和 DEB
-./gradlew :HMCL:makeDeb
+./gradlew :HMCL:makeDeb -PbuildCompat=true
 
 # 校验翻译并运行项目构建与测试
 ./gradlew :HMCL:checkTranslations build
