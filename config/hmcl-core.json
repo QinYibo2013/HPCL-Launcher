@@ -1,0 +1,26 @@
+{
+  "version": "3.16.4",
+  "baselineSha": "fbcc17472f08e877d60d6b715734e8054e9e61ee",
+  "reviewedSha": "b81196481bdbc4d1efe5c7dcb5fe5ab0dc35d6ce",
+  "lastSuccessfulSync": null,
+  "syncedAt": null,
+  "selectedSource": null,
+  "status": "reviewed-only",
+  "applied": [],
+  "deferred": [
+    "3.17.3 reviewed as migration target only. The win-core adaptations are not on main.",
+    "GameInstance, repository and loader API migration",
+    "WebURL and DownloadCandidates migration",
+    "Microsoft and external authentication integration",
+    "UI, brand and update provider are intentionally local"
+  ],
+  "custom": [
+    "HMCL/src/",
+    "HMCLCore/src/main/java/org/jackhuang/hmcl/auth/",
+    "HMCLCore/src/main/java/org/jackhuang/hmcl/task/",
+    "HMCLCore/src/main/java/org/jackhuang/hmcl/launch/",
+    "HMCLCore/src/main/java/org/jackhuang/hmcl/modpack/",
+    "HMCLCore/src/main/java/org/jackhuang/hmcl/java/",
+    "config/instance/"
+  ]
+}
