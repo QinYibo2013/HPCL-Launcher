@@ -159,7 +159,10 @@ inline void runHPCL(const Package& p,const Runtime& host,const Runtime& game,S p
     }
     settings[L"HPCL_LOCAL_HOME"]=data+L"\\.hpcl";
     settings[L"HPCL_USER_HOME"]=data+L"\\user";
-    settings[L"HPCL_PORTABLE_MINECRAFT"]=portable;
+    // Keep the original directory identity; use its existing DOS alias only for legacy JVMs.
+    wchar_t alias[MAX_PATH]{};
+    DWORD chars=GetShortPathNameW(portable.c_str(),alias,MAX_PATH);
+    settings[L"HPCL_PORTABLE_MINECRAFT"]=(chars&&chars<MAX_PATH)?S(alias):portable;
     settings[L"HPCL_INSTANCE_JAVA"]=policy;
     settings[L"HPCL_COMPAT_JAVA"]=game.exe;
     settings[L"HPCL_COMPAT_TITLE"]=p.title;
