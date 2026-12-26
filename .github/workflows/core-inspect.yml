@@ -13,16 +13,23 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Compare official stable releases
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '21'
+          java-package: jdk+fx
+      - name: Inspect release API surface in disposable checkout
         run: |
           git remote add hmcl https://github.com/HMCL-dev/HMCL.git
-          git fetch -q --no-tags hmcl '+refs/tags/*:refs/hmcl/*'
-          git ls-remote https://github.com/KJLLin/HPCL-Launcher.git 'refs/tags/v3.17.2*'
-          for tag in 3.16.4 3.17.0 3.17.1 3.17.2 3.17.3; do
-            echo "$tag $(git diff --shortstat refs/hmcl/v$tag HEAD -- HMCLCore HMCLBoot)"
-          done
-          git diff --stat refs/hmcl/v3.17.1 HEAD -- HMCLCore HMCLBoot | tail -50
-          git diff --stat refs/hmcl/v3.17.1 refs/hmcl/v3.17.3 -- gradle/libs.versions.toml HMCLBoot HMCLCore/build.gradle.kts
-          git diff --dirstat=files,0 refs/hmcl/v3.17.1 refs/hmcl/v3.17.3 -- HMCLCore | head -90
-          git diff --name-only refs/hmcl/v3.17.1 refs/hmcl/v3.17.3 -- HMCL/src/main/java/org/jackhuang/hmcl/{game,setting,java} | cut -c40-
-          git log -12 --oneline refs/hmcl/v3.17.1..refs/hmcl/v3.17.3
+          git fetch -q --no-tags hmcl refs/tags/v3.16.4:refs/hmcl/base refs/tags/v3.17.3:refs/hmcl/stable
+          test "$(git rev-parse refs/hmcl/stable^{commit})" = 'b81196481bdbc4d1efe5c7dcb5fe5ab0dc35d6ce'
+          echo BASE $(git rev-parse refs/hmcl/base^{commit})
+          git diff --name-status refs/hmcl/base HEAD -- HMCLCore HMCLBoot
+          git diff --stat refs/hmcl/base refs/hmcl/stable -- gradle/libs.versions.toml HMCLBoot HMCLCore/build.gradle.kts
+          git diff --name-status refs/hmcl/base refs/hmcl/stable -- HMCLCore/src/main/java | grep -E '^D' | cut -c42-
+          git diff --dirstat=files,1 refs/hmcl/base refs/hmcl/stable -- HMCLCore/src/main
+          git diff --shortstat refs/hmcl/base refs/hmcl/stable -- HMCLCore/src/main
+          git diff refs/hmcl/base refs/hmcl/stable -- HMCLCore/build.gradle.kts HMCLBoot/build.gradle.kts
+          git restore --source=refs/hmcl/stable HMCLCore HMCLBoot gradle/libs.versions.toml
+          ./gradlew :HMCL:compileJava --no-daemon --console plain 2>&1 | tee /tmp/core.log || true
+          grep 'error:' /tmp/core.log | cut -d: -f1 | sort | uniq -c | sort -rn | head -30
