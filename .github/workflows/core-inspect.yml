@@ -24,12 +24,20 @@ jobs:
           git fetch -q --no-tags hmcl refs/tags/v3.16.4:refs/hmcl/base refs/tags/v3.17.3:refs/hmcl/stable
           test "$(git rev-parse refs/hmcl/stable^{commit})" = 'b81196481bdbc4d1efe5c7dcb5fe5ab0dc35d6ce'
           echo BASE $(git rev-parse refs/hmcl/base^{commit})
-          git diff --name-status refs/hmcl/base HEAD -- HMCLCore HMCLBoot
-          git diff --stat refs/hmcl/base refs/hmcl/stable -- gradle/libs.versions.toml HMCLBoot HMCLCore/build.gradle.kts
-          git diff --name-status refs/hmcl/base refs/hmcl/stable -- HMCLCore/src/main/java | grep -E '^D' | cut -c42-
-          git diff --dirstat=files,1 refs/hmcl/base refs/hmcl/stable -- HMCLCore/src/main
-          git diff --shortstat refs/hmcl/base refs/hmcl/stable -- HMCLCore/src/main
-          git diff refs/hmcl/base refs/hmcl/stable -- HMCLCore/build.gradle.kts HMCLBoot/build.gradle.kts
-          git restore --source=refs/hmcl/stable HMCLCore HMCLBoot gradle/libs.versions.toml
+          python3 - <<'PY'
+          import subprocess, pathlib, re
+          def git(*args):
+              return subprocess.check_output(['git', *args])
+          for module in ['HMCLCore/src/main/java','HMCLBoot/src/main/java','HMCLCore/src/main/resources']:
+              names=git('diff','--no-renames','--name-only','refs/hmcl/base','refs/hmcl/stable','--',module).decode().splitlines()
+              for name in names:
+                  if not git('ls-tree','refs/hmcl/stable',name): continue
+                  new=git('show','refs/hmcl/stable:'+name)
+                  old=git('show','refs/hmcl/base:'+name) if git('ls-tree','refs/hmcl/base',name) else b''
+                  if name.endswith('.java') and old.split(b'package ')[-1]==new.split(b'package ')[-1]: continue
+                  print('CHANGE',name.split('/hmcl/')[-1], len(old), len(new))
+          PY
+          git restore --source=refs/hmcl/stable HMCLCore/src/main/java/org/jackhuang/hmcl/util/{io,platform,tree,versioning} HMCLCore/src/main/resources/assets/platform || true
+          git diff --shortstat
           ./gradlew :HMCL:compileJava --no-daemon --console plain 2>&1 | tee /tmp/core.log || true
           grep 'error:' /tmp/core.log | cut -d: -f1 | sort | uniq -c | sort -rn | head -30
