@@ -325,6 +325,53 @@ public final class Versions {
         }
     }
 
+    /// Accept only the chosen account type and the exact installation in this session.
+    public static void launchCompatible(HMCLGameRepository repository, String id) {
+        if (repository != GameDirectoryManager.getSelectedRepository() || !checkVersionForLaunching(repository, id)) return;
+        String type = System.getenv().getOrDefault("HPCL_COMPAT_ACCOUNT", "");
+        if ("local".equals(type)) {
+            String name = System.getenv().getOrDefault("HPCL_COMPAT_USER", "");
+            if (!name.matches("[A-Za-z0-9_]{3,16}")) {
+                Controllers.dialog("请输入 3～16 个英文字母、数字或下划线。", "HPCL · NAME-01");
+                return;
+            }
+            var uuid = org.jackhuang.hmcl.auth.offline.OfflineAccountFactory.getUUIDFromUserName(name);
+            new LauncherHelper(repository, Accounts.FACTORY_OFFLINE.create(name, uuid), id).launch();
+            return;
+        }
+        boolean microsoft = "microsoft".equals(type);
+        if (!microsoft && !"external".equals(type)) return;
+        if (microsoft && Accounts.OAUTH_CALLBACK.getClientId().isEmpty()) {
+            Controllers.dialog("当前构建未配置 Microsoft 登录。请使用获准的 HPCL 构建重新打包。", "HPCL · AUTH-01");
+            return;
+        }
+        var available = Accounts.getAccounts().stream().filter(account -> Accounts.getAccountFactory(account)
+                == (microsoft ? Accounts.FACTORY_MICROSOFT : Accounts.FACTORY_AUTHLIB_INJECTOR)).toList();
+        var names = new java.util.ArrayList<String>();
+        for (Account account : available)
+            names.add((names.size() + 1) + ". " + account.getProfileName() + " · " + account.getProfileID());
+        names.add(microsoft ? "使用 Microsoft 登录" : "管理外置登录账户");
+        var choice = new javafx.scene.control.ChoiceDialog<>(names.get(0), names);
+        choice.initOwner(Controllers.getStage());
+        choice.setTitle(id);
+        choice.setHeaderText(microsoft ? "选择微软账户" : "选择外置登录账户");
+        choice.showAndWait().ifPresent(value -> {
+            int index = names.indexOf(value);
+            if (index < 0) return;
+            if (index < available.size()) {
+                new LauncherHelper(repository, available.get(index), id).launch();
+            } else if (microsoft) {
+                Controllers.dialog(new MicrosoftAccountLoginPane(null, auth -> {
+                    @org.jetbrains.annotations.Nullable Account selected = Accounts.getSelectedAccount();
+                    if (selected instanceof org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount)
+                        Platform.runLater(() -> new LauncherHelper(repository, selected, id).launch());
+                }, null, false));
+            } else {
+                Controllers.navigate(Controllers.getAccountListPage());
+            }
+        });
+    }
+
     /// Launch with the selected account; offline and external accounts are allowed.
     private static void ensureSelectedAccount(Consumer<Account> action) {
         Account account = Accounts.getSelectedAccount();

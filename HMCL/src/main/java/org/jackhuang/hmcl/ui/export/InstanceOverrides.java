@@ -84,7 +84,7 @@ final class InstanceOverrides {
     }
 
     /// Excludes private endpoints, credentials, signed query strings and unsupported CDN domains.
-    private static boolean publicDownload(String url) {
+    static boolean publicDownload(String url) {
         try {
             URI uri = URI.create(url);
             return "https".equals(uri.getScheme()) && uri.getHost() != null

@@ -66,6 +66,17 @@ final class InstanceJava {
             }
             List<JavaRuntime> local = new ArrayList<>(JavaManager.getAllJava());
             if (bundled != null) local.remove(bundled);
+            @Nullable String selected = System.getenv("HPCL_COMPAT_JAVA");
+            if (selected != null && System.getenv("HPCL_COMPAT_TITLE") != null) {
+                try {
+                    JavaRuntime candidate = JavaManager.getJava(Path.of(selected));
+                    if (!policy.equals("ask") && compatible(candidate, game, version))
+                        return CompletableFuture.completedFuture(candidate);
+                    if (!candidate.equals(bundled) && !local.contains(candidate)) local.add(0, candidate);
+                } catch (java.io.IOException | InvalidPathException ignored) {
+                    // A removed or replaced JVM must never bypass HPCL's own compatibility checks.
+                }
+            }
             @Nullable JavaRuntime best = JavaManager.findSuitableJava(local, game, version);
             @Nullable JavaRuntime compatibleBundle = bundled != null && compatible(bundled, game, version) ? bundled : null;
             @Nullable JavaRuntime automatic = policy.equals("local") ? (best != null ? best : compatibleBundle)

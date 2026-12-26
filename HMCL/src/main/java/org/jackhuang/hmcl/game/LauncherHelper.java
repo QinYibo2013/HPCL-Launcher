@@ -231,6 +231,14 @@ public final class LauncherHelper {
                 .thenComposeAsync(authInfo -> Task.supplyAsync(() -> {
                     LaunchOptions.Builder launchOptionsBuilder = repository.getLaunchOptions(
                             selectedVersion, javaVersionRef.get(), repository.getBaseDirectory(), javaAgents, javaArguments, false);
+                    if (selectedVersion.equals(System.getenv("HPCL_COMPAT_TITLE"))) {
+                        String vm = org.jackhuang.hmcl.ui.export.CompatPackage.shareable(System.getenv("HPCL_COMPAT_JVM"), true);
+                        String gameArgs = org.jackhuang.hmcl.ui.export.CompatPackage.shareable(System.getenv("HPCL_COMPAT_ARGS"), false);
+                        if (!vm.isEmpty() && launchOptionsBuilder.getOverrideJavaArguments().isEmpty())
+                            launchOptionsBuilder.setOverrideJavaArguments(java.util.Arrays.asList(vm.split(" ")));
+                        if (!gameArgs.isEmpty() && launchOptionsBuilder.getGameArguments().isEmpty())
+                            launchOptionsBuilder.setGameArguments(java.util.Arrays.asList(gameArgs.split(" ")));
+                    }
                     if (disableOfflineSkin) {
                         launchOptionsBuilder.setDaemon(false);
                     }

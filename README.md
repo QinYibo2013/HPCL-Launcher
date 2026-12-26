@@ -33,6 +33,14 @@ HPCL 是一款独立的 Minecraft: Java Edition 启动器。它基于 [HMCL](htt
 
 **如何核对下载文件？** 将计算结果与同一版本的 `SHA256SUMS.txt` 对照。Windows PowerShell 使用 `Get-FileHash .\文件名.jar -Algorithm SHA256`，macOS 使用 `shasum -a 256 文件名.jar`，Linux 使用 `sha256sum 文件名.jar`。`HPCL-source.dat` 是 tar.gz 格式的源码快照，开发者可用 `tar -xzf HPCL-source.dat` 解压到空目录。
 
+## 实验性 Windows 兼容打包
+
+在「版本管理 → 管理 → 打包为单个文件」中选择 EXE 打包模式。标准模式仍使用原有 Go 外壳。Windows 兼容模式使用 Win32 x64 启动窗口，可在每次启动时确认本地用户名、选择微软或外置账户，以及选择 Java。勾选存档会按原流程输出 ZIP，必须完整解压。
+
+兼容模式处于开发验证阶段。启动窗口本身不依赖 Java，后续 HPCL 需要能在目标系统执行的 64 位 Java 17+ 与 JavaFX。游戏和加载器可能需要另一套 Java。第一次安装按原有 Modrinth 清单下载依赖，请保持联网。请只运行可信来源的 EXE。
+
+参阅[构建与测试报告](config/instance/win7/README.md)和[兼容模式更新日志](config/instance/win7/CHANGELOG.md)。
+
 ## 常用功能
 
 | 想做什么 | 在哪里操作 |

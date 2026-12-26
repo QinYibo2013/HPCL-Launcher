@@ -94,6 +94,8 @@ public final class InstanceExecutable {
         private final JFXCheckBox save = new JFXCheckBox("单人游戏存档（导出 ZIP）");
         private final JFXCheckBox bundle = new JFXCheckBox("内置 Windows 便携 Java");
         private final JFXCheckBox permission = new JFXCheckBox("我已检查所选内容，确认可以分享");
+        /// Packaging is independent from Java selection and never resets the form.
+        private final JFXComboBox<String> mode = new JFXComboBox<>();
         private final JFXComboBox<String> policy = new JFXComboBox<>();
         /// World choices stay within the first recognized saves directory.
         private final JFXComboBox<String> world = new JFXComboBox<>();
@@ -109,6 +111,9 @@ public final class InstanceExecutable {
             this.version = version;
             this.launcher = launcher;
             name.setText(version);
+            mode.getItems().setAll("标准模式（Go）", "Windows 兼容模式");
+            mode.getSelectionModel().selectFirst();
+            mode.setAccessibleText("EXE 打包模式");
             policy.getItems().setAll("优先包内 Java", "每次询问", "优先本机 Java");
             policy.getSelectionModel().selectFirst();
             location.setText(Path.of(System.getProperty("user.home"), version + ".exe").toString());
@@ -199,6 +204,14 @@ public final class InstanceExecutable {
             var runtimeRow = directoryRow(runtime, "选择 Windows 便携 Java 目录", null);
             runtimeRow.visibleProperty().bind(bundle.selectedProperty());
             runtimeRow.managedProperty().bind(runtimeRow.visibleProperty());
+            Label hint = new Label("使用原生 Windows 启动程序，提高对 Windows 7 等旧版系统的兼容性。实际游戏兼容性仍取决于 Java、Minecraft、模组及显卡驱动。");
+            hint.setWrapText(true);
+            Label argumentHint = new Label("兼容模式仅传递可共享的内存、GC、窗口尺寸和全屏选项。含其他参数的整组设置将省略。首次安装需要联网，启动器需要 Java 17 或更高版本。");
+            argumentHint.setWrapText(true);
+            argumentHint.visibleProperty().bind(hint.visibleProperty());
+            argumentHint.managedProperty().bind(hint.visibleProperty());
+            hint.visibleProperty().bind(mode.getSelectionModel().selectedIndexProperty().isEqualTo(1));
+            hint.managedProperty().bind(hint.visibleProperty());
             PCLCollapsibleCard advanced = new PCLCollapsibleCard("高级选项", new VBox(10,
                     new Label("游戏 Java 启动策略"), policy, bundle, runtimeRow));
             advanced.setSwapped(true, false);
@@ -221,7 +234,8 @@ public final class InstanceExecutable {
             next.disableProperty().bind(confirmRequired);
             confirmRequired.addListener((observable, old, required) ->
                     validation.setText(required ? "请在输出位置下方确认所选内容可分享。" : ""));
-            VBox content = new VBox(12, PCLTheme.createFlowCard("基本信息", identity), PCLTheme.createFlowCard("导出内容列表", choices), advanced,
+            VBox content = new VBox(12, PCLTheme.createFlowCard("基本信息", identity), PCLTheme.createFlowCard("导出内容列表", choices),
+                    PCLTheme.createFlowCard("EXE 打包模式", mode, hint, argumentHint), advanced,
                     PCLTheme.createFlowCard("输出位置", pathRow(location, browse), permission));
             content.setPadding(new Insets(16, 22, 14, 22));
             next.setOnAction(event -> {
@@ -314,8 +328,9 @@ public final class InstanceExecutable {
             Path output = Objects.requireNonNull(selectedOutput);
             String strategy = List.of("bundled", "ask", "local").get(policy.getSelectionModel().getSelectedIndex());
             boolean includeSettings = settings.isSelected();
+            boolean compat = mode.getSelectionModel().getSelectedIndex() == 1;
             javafx.application.Platform.runLater(() -> startExport(repository, version, launcher, contents,
-                    javaDir, strategy, includeSettings, worldDir, output));
+                    javaDir, strategy, includeSettings, worldDir, output, compat));
             return null;
         }
     }
@@ -330,7 +345,7 @@ public final class InstanceExecutable {
         return box;
     }
 
-    private static boolean safeName(String name) {
+    static boolean safeName(String name) {
         return !name.isBlank() && !name.endsWith(".") && !name.endsWith(" ")
                 && !name.matches("(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])([.].*)?")
                 && name.chars().noneMatch(c -> c < 32 || "<>:\"/\\|?*".indexOf(c) >= 0);
@@ -421,8 +436,8 @@ public final class InstanceExecutable {
     /// Uses the same task progress and message surfaces as other version management operations.
     private static void startExport(HMCLGameRepository repository, String version, Path launcher,
                                     Contents contents, @Nullable Path runtime, String strategy,
-                                    boolean includeSettings, @Nullable Path world, Path output) {
-        Controllers.taskDialog(Task.runAsync(() -> export(repository, version, launcher, contents, runtime, strategy, includeSettings, world, output))
+                                    boolean includeSettings, @Nullable Path world, Path output, boolean compat) {
+        Controllers.taskDialog(Task.runAsync(() -> export(repository, version, launcher, contents, runtime, strategy, includeSettings, world, output, compat))
                 .whenComplete(org.jackhuang.hmcl.task.Schedulers.javafx(), error -> {
                     if (error == null) {
                         Controllers.dialog(output + "\n" + output.toFile().length() + " B", "实例导出完成", MessageType.SUCCESS);
@@ -434,7 +449,7 @@ public final class InstanceExecutable {
 
     /// Whitelists individual top-level content files and delegates dependency resolution to the pack exporter.
     private static void export(HMCLGameRepository repository, String version, Path launcher,
-                               Contents contents, @Nullable Path runtime, String strategy, boolean includeSettings, @Nullable Path world, Path output) throws Exception {
+                               Contents contents, @Nullable Path runtime, String strategy, boolean includeSettings, @Nullable Path world, Path output, boolean compat) throws Exception {
         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
         var analyzer = org.jackhuang.hmcl.download.LibraryAnalyzer.analyze(
                 repository.getResolvedPreservingPatchesVersion(version), repository.getGameVersion(version).orElse(null));
@@ -464,8 +479,16 @@ public final class InstanceExecutable {
             InstanceOverrides.add(pack, repository.getVersionRoot(version), root, includeSettings, world, contents);
             Path temporary = Files.createTempFile(output.getParent(), ".hpcl-", ".tmp");
             try {
-                if (world == null) write(launcher, pack, runtime, strategy, false, temporary);
-                else writePortableZip(launcher, pack, runtime, strategy, contents.name(), temporary);
+                @Nullable CompatPackage spec = null;
+                if (compat) {
+                    var settings = repository.getEffectiveGameSettings(version);
+                    spec = CompatPackage.describe(repository, version, contents.name(),
+                            settings.getInheritable(org.jackhuang.hmcl.setting.GameSettings::jvmOptionsProperty),
+                            settings.getInheritable(org.jackhuang.hmcl.setting.GameSettings::gameArgumentsProperty));
+                }
+                if (world != null) writePortableZip(launcher, pack, runtime, strategy, contents.name(), temporary, spec);
+                else if (spec != null) spec.write(launcher, pack, runtime, strategy, false, temporary);
+                else write(launcher, pack, runtime, strategy, false, temporary);
                 try {
                     Files.createLink(output, temporary);
                 } catch (FileAlreadyExistsException conflict) {
@@ -494,10 +517,11 @@ public final class InstanceExecutable {
 
     /// Builds a portable bundle containing a launcher, a human-readable guide and a sibling world copy.
     private static void writePortableZip(Path launcher, Path pack, @Nullable Path runtime,
-                                         String strategy, String name, Path output) throws IOException {
+                                         String strategy, String name, Path output, @Nullable CompatPackage spec) throws IOException {
         Path executable = Files.createTempFile(output.getParent(), ".hpcl-launch-", ".exe");
         try {
-            write(launcher, pack, runtime, strategy, true, executable);
+            if (spec == null) write(launcher, pack, runtime, strategy, true, executable);
+            else spec.write(launcher, pack, runtime, strategy, true, executable);
             try (var zip = new ZipOutputStream(new BufferedOutputStream(Files.newOutputStream(output)));
                  var archive = FileSystems.newFileSystem(pack)) {
                 zip.setLevel(Deflater.BEST_SPEED);
@@ -565,6 +589,21 @@ public final class InstanceExecutable {
         try (var java = Files.newInputStream(runtime.resolve("bin/java.exe"))) {
             if (java.read() != 'M' || java.read() != 'Z') throw new IOException("需要 Windows Java");
         }
+        visitRuntime(runtime, (path, file) -> {
+            zip.putNextEntry(new ZipEntry(path));
+            Files.copy(file, zip);
+            zip.closeEntry();
+        });
+    }
+
+    /// Streams only files permitted by both exporters.
+    interface RuntimeVisitor {
+        /// Receives a slash-separated relative path and its source.
+        void accept(String name, Path file) throws IOException;
+    }
+
+    /// Shares the original distribution and licence allowlist.
+    static void visitRuntime(Path runtime, RuntimeVisitor visitor) throws IOException {
         try (var paths = Files.walk(runtime)) {
             var iterator = paths.iterator();
             long size = 0;
@@ -582,9 +621,7 @@ public final class InstanceExecutable {
                 size += length;
                 if (++entries > 19000 || size > 1L << 30 || length > 1L << 30)
                     throw new IOException("Java 目录过大");
-                zip.putNextEntry(new ZipEntry("runtime/" + relative.toString().replace(File.separatorChar, '/')));
-                Files.copy(file, zip);
-                zip.closeEntry();
+                visitor.accept("runtime/" + relative.toString().replace(File.separatorChar, '/'), file);
             }
         }
     }
