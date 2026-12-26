@@ -325,20 +325,14 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
     private void onRefreshedVersions(HMCLGameRepository repository) {
         runInFX(() -> {
             if (!checkedModpack) {
-                @org.jetbrains.annotations.Nullable String target = System.getenv("HPCL_COMPAT_TITLE");
-                if (target != null && repository != GameDirectoryManager.getSelectedRepository()) return;
                 checkedModpack = true;
-                if (target != null && repository.getVersionCount() > 0) {
-                    javafx.application.Platform.runLater(() -> Versions.launchCompatible(repository, target));
-                    return;
-                }
 
                 if (repository.getVersionCount() == 0) {
                     Path zipModpack = Metadata.CURRENT_DIRECTORY.resolve("modpack.zip");
                     Path mrpackModpack = Metadata.CURRENT_DIRECTORY.resolve("modpack.mrpack");
 
                     Path modpackFile;
-                    if (target == null && Files.exists(zipModpack)) {
+                    if (Files.exists(zipModpack)) {
                         modpackFile = zipModpack;
                     } else if (Files.exists(mrpackModpack)) {
                         modpackFile = mrpackModpack;
@@ -347,33 +341,13 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
                     }
 
                     if (modpackFile != null) {
-                        Task.supplyAsync(() -> {
-                                    if (target != null) {
-                                        try {
-                                            org.jackhuang.hmcl.ui.export.CompatPackage.validatePack(modpackFile, target);
-                                        } catch (java.io.IOException error) {
-                                            javafx.application.Platform.runLater(() -> Controllers.dialog(
-                                                    "整合包验证失败，请检查文件完整性并重新导出。", "HPCL · PACK-01"));
-                                            throw error;
-                                        }
-                                    }
-                                    return CompressingUtils.findSuitableEncoding(modpackFile);
-                                })
+                        Task.supplyAsync(() -> CompressingUtils.findSuitableEncoding(modpackFile))
                                 .thenApplyAsync(encoding -> ModpackHelper.readModpackManifest(modpackFile, encoding))
                                 .thenApplyAsync(modpack -> ModpackHelper
                                         .getInstallTask(repository, modpackFile, modpack.getName(), modpack, null)
                                         .executor())
                                 .thenAcceptAsync(Schedulers.javafx(), executor -> {
                                     Controllers.taskDialog(executor, i18n("modpack.installing"), TaskCancellationAction.NO_CANCEL);
-                                    if (target != null) {
-                                        executor.addTaskListener(new org.jackhuang.hmcl.task.TaskListener() {
-                                            /// Continue only after installation and repository refresh succeed.
-                                            @Override public void onStop(boolean success, org.jackhuang.hmcl.task.TaskExecutor task) {
-                                                if (success) javafx.application.Platform.runLater(() ->
-                                                        Versions.launchCompatible(repository, target));
-                                            }
-                                        });
-                                    }
                                     executor.start();
                                 }).start();
                     }

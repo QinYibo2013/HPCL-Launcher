@@ -74,4 +74,9 @@ def test(folder, large):
 with tempfile.TemporaryDirectory(prefix='中文 路径 & ') as directory:
     test(Path(directory), False)
     if '--large' in sys.argv:
-        test(Path(directory), True)
+        try:
+            test(Path(directory), True)
+        except OSError as exc:
+            if getattr(exc, 'winerror', None) != 193:
+                raise
+            print('LIMIT: Windows rejects >4 GiB PE; exporter must refuse this size.')

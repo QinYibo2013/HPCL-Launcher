@@ -89,6 +89,7 @@ struct Session {
             }
         }
         SendMessageW(w,WM_SETICON,ICON_BIG,(LPARAM)icon);
+        SendMessageW(w,WM_SETICON,ICON_SMALL,(LPARAM)icon);
         SendDlgItemMessageW(w,101,STM_SETICON,(WPARAM)icon,0);
         for(auto s:{L"本地账户",L"微软账户",L"外置登录"})SendDlgItemMessageW(w,104,CB_ADDSTRING,0,(LPARAM)s);
         for(auto s:{L"优先包内 Java",L"每次询问",L"优先本机 Java"})SendDlgItemMessageW(w,107,CB_ADDSTRING,0,(LPARAM)s);
@@ -194,10 +195,10 @@ struct Session {
             return TRUE;
         case STEP:{
             const wchar_t* steps[]={L"正在释放游戏文件……",L"正在检查文件完整性……",L"正在检测 Java……",
-                                    L"正在启动 HPCL……",L"请在 HPCL 中完成安装、账户验证和游戏启动。"};
+                                    L"正在准备游戏环境……",L"正在检查游戏和依赖……"};
             if(wp>4)return FALSE;
             if(wp<2)SendDlgItemMessageW(w,113,PBM_SETPOS,lp,0);
-            if(wp==4){hostStarted=true;SetDlgItemTextW(w,IDCANCEL,L"关闭窗口");ShowWindow(w,SW_MINIMIZE);}
+            if(wp==4){hostStarted=true;SetDlgItemTextW(w,IDCANCEL,L"关闭窗口");ShowWindow(w,SW_HIDE);}
             SetDlgItemTextW(w,109,steps[wp]);return TRUE;
         }
         case FINISH:

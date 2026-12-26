@@ -342,7 +342,7 @@ public final class Versions {
         boolean microsoft = "microsoft".equals(type);
         if (!microsoft && !"external".equals(type)) return;
         if (microsoft && Accounts.OAUTH_CALLBACK.getClientId().isEmpty()) {
-            Controllers.dialog("当前构建未配置 Microsoft 登录。请使用获准的 HPCL 构建重新打包。", "HPCL · AUTH-01");
+            org.jackhuang.hmcl.ui.InstanceSession.error("当前构建未配置 Microsoft 登录。请使用获准的 HPCL 构建重新打包。");
             return;
         }
         var available = Accounts.getAccounts().stream().filter(account -> Accounts.getAccountFactory(account)
@@ -355,7 +355,9 @@ public final class Versions {
         choice.initOwner(Controllers.getStage());
         choice.setTitle(id);
         choice.setHeaderText(microsoft ? "选择微软账户" : "选择外置登录账户");
-        choice.showAndWait().ifPresent(value -> {
+        var response = choice.showAndWait();
+        if (response.isEmpty()) { Platform.exit(); return; }
+        response.ifPresent(value -> {
             int index = names.indexOf(value);
             if (index < 0) return;
             if (index < available.size()) {
@@ -365,9 +367,37 @@ public final class Versions {
                     @org.jetbrains.annotations.Nullable Account selected = Accounts.getSelectedAccount();
                     if (selected instanceof org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount)
                         Platform.runLater(() -> new LauncherHelper(repository, selected, id).launch());
-                }, null, false));
+                }, Platform::exit, false));
             } else {
-                Controllers.navigate(Controllers.getAccountListPage());
+                var servers = SettingsManager.getAuthlibInjectorServers();
+                var labels = new java.util.ArrayList<String>();
+                servers.forEach(s -> labels.add((labels.size()+1) + ". " + s.getName()));
+                labels.add("添加认证服务器");
+                var picker = new javafx.scene.control.ChoiceDialog<>(labels.get(0), labels);
+                picker.initOwner(Controllers.getStage());
+                picker.setHeaderText("外置登录");
+                int i = labels.indexOf(picker.showAndWait().orElse(""));
+                if (i < 0) { Platform.exit(); return; }
+                java.util.function.IntConsumer login = num -> {
+                    var pane = new org.jackhuang.hmcl.ui.account.CreateAccountPane(servers.get(num));
+                    var previous = Accounts.getSelectedAccount();
+                    pane.addEventHandler(org.jackhuang.hmcl.ui.construct.DialogCloseEvent.CLOSE, event -> Platform.runLater(() -> {
+                        var account = Accounts.getSelectedAccount();
+                        if (account != null && account != previous && Accounts.getAccountFactory(account) == Accounts.FACTORY_AUTHLIB_INJECTOR)
+                            new LauncherHelper(repository,account,id).launch();
+                        else Platform.exit();
+                    }));
+                    Controllers.dialog(pane);
+                };
+                if (i < servers.size()) login.accept(i);
+                else {
+                    var add = new org.jackhuang.hmcl.ui.account.AddAuthlibInjectorServerPane();
+                    add.addEventHandler(org.jackhuang.hmcl.ui.construct.DialogCloseEvent.CLOSE, event -> Platform.runLater(() -> {
+                        if (servers.size() > i) login.accept(i);
+                        else Platform.exit();
+                    }));
+                    Controllers.dialog(add);
+                }
             }
         });
     }

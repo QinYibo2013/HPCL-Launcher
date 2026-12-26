@@ -93,6 +93,10 @@ public final class InstanceExecutable {
         private final JFXCheckBox settings = new JFXCheckBox("显示与声音设置");
         private final JFXCheckBox save = new JFXCheckBox("单人游戏存档（导出 ZIP）");
         private final JFXCheckBox bundle = new JFXCheckBox("内置 Windows 便携 Java");
+        /// Immutable, metadata-free icon snapshot captured before the export starts.
+        private @Nullable ExeIcon exeIcon;
+        /// Ignore obsolete preview results.
+        private int previewGeneration;
         private final JFXCheckBox permission = new JFXCheckBox("我已检查所选内容，确认可以分享");
         /// Packaging is independent from Java selection and never resets the form.
         private final JFXComboBox<String> mode = new JFXComboBox<>();
@@ -234,8 +238,74 @@ public final class InstanceExecutable {
             next.disableProperty().bind(confirmRequired);
             confirmRequired.addListener((observable, old, required) ->
                     validation.setText(required ? "请在输出位置下方确认所选内容可分享。" : ""));
+            var iconMode = new JFXComboBox<String>();
+            iconMode.getItems().setAll("使用默认 HPCL 图标", "使用当前游戏实例图标", "选择本地自定义图片");
+            iconMode.getSelectionModel().selectFirst();
+            var crop = new JFXCheckBox("居中裁剪（不选则透明填充）");
+            var preview = new javafx.scene.image.ImageView();
+            preview.setFitWidth(48);
+            preview.setFitHeight(48);
+            var chooseIcon = new JFXButton("选择图片…");
+            var resetIcon = new JFXButton("恢复默认");
+            var chosen = new javafx.beans.property.SimpleObjectProperty<Path>();
+            var pending = new javafx.beans.property.SimpleBooleanProperty();
+            next.disableProperty().unbind();
+            next.disableProperty().bind(confirmRequired.or(pending));
+            Runnable refresh = () -> {
+                boolean cropValue = crop.isSelected();
+                int generation = ++previewGeneration;
+                int kind = iconMode.getSelectionModel().getSelectedIndex();
+                @Nullable Path file = kind == 1 ? repository.getVersionIconFile(version).orElse(null) : chosen.get();
+                exeIcon = null;
+                preview.setImage(null);
+                pending.set(true);
+                validation.setText("");
+                if (kind != 0 && file == null) {
+                    validation.setText(kind == 1 ? "实例未设置本地图标，请选择图片或恢复默认。" : "请选择图标文件。");
+                    return;
+                }
+                java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                    try {
+                        if (kind == 0) {
+                            try (var in = Objects.requireNonNull(ExeIcon.class.getResourceAsStream("/assets/default-game.ico"))) {
+                                return new ExeIcon(in, false);
+                            }
+                        }
+                        return new ExeIcon(Objects.requireNonNull(file), cropValue);
+                    } catch (IOException ex) { throw new UncheckedIOException(ex); }
+                }).whenCompleteAsync((image, error) -> {
+                    if (generation != previewGeneration) return;
+                    if (error != null) {
+                        validation.setText("无法读取图标，请选择其他图片。");
+                        return;
+                    }
+                    preview.setImage(new javafx.scene.image.Image(new ByteArrayInputStream(image.frames[4])));
+                    exeIcon = image;
+                    pending.set(false);
+                }, javafx.application.Platform::runLater);
+            };
+            iconMode.setOnAction(event -> refresh.run());
+            crop.setOnAction(event -> refresh.run());
+            resetIcon.setOnAction(event -> {
+                crop.setSelected(false);
+                iconMode.getSelectionModel().selectFirst();
+                refresh.run();
+            });
+            chooseIcon.setOnAction(event -> {
+                FileChooser picker = new FileChooser();
+                picker.getExtensionFilters().add(new FileChooser.ExtensionFilter("图片", "*.png","*.jpg","*.jpeg","*.bmp","*.ico","*.PNG","*.JPG","*.JPEG","*.BMP","*.ICO"));
+                @Nullable File selected = picker.showOpenDialog(Controllers.getStage());
+                if (selected != null) {
+                    chosen.set(selected.toPath());
+                    iconMode.getSelectionModel().select(2);
+                    refresh.run();
+                }
+            });
+            refresh.run();
+            var icons = new javafx.scene.layout.FlowPane(10,8,preview,iconMode,chooseIcon,resetIcon,crop);
             VBox content = new VBox(12, PCLTheme.createFlowCard("基本信息", identity), PCLTheme.createFlowCard("导出内容列表", choices),
-                    PCLTheme.createFlowCard("EXE 打包模式", mode, hint, argumentHint), advanced,
+                    PCLTheme.createFlowCard("EXE 打包模式", mode, hint, argumentHint),
+                    PCLTheme.createFlowCard("自定义 EXE 图标", icons), advanced,
                     PCLTheme.createFlowCard("输出位置", pathRow(location, browse), permission));
             content.setPadding(new Insets(16, 22, 14, 22));
             next.setOnAction(event -> {
@@ -330,7 +400,7 @@ public final class InstanceExecutable {
             boolean includeSettings = settings.isSelected();
             boolean compat = mode.getSelectionModel().getSelectedIndex() == 1;
             javafx.application.Platform.runLater(() -> startExport(repository, version, launcher, contents,
-                    javaDir, strategy, includeSettings, worldDir, output, compat));
+                    javaDir, strategy, includeSettings, worldDir, output, compat, Objects.requireNonNull(exeIcon)));
             return null;
         }
     }
@@ -436,8 +506,8 @@ public final class InstanceExecutable {
     /// Uses the same task progress and message surfaces as other version management operations.
     private static void startExport(HMCLGameRepository repository, String version, Path launcher,
                                     Contents contents, @Nullable Path runtime, String strategy,
-                                    boolean includeSettings, @Nullable Path world, Path output, boolean compat) {
-        Controllers.taskDialog(Task.runAsync(() -> export(repository, version, launcher, contents, runtime, strategy, includeSettings, world, output, compat))
+                                    boolean includeSettings, @Nullable Path world, Path output, boolean compat, ExeIcon icon) {
+        Controllers.taskDialog(Task.runAsync(() -> export(repository, version, launcher, contents, runtime, strategy, includeSettings, world, output, compat, icon))
                 .whenComplete(org.jackhuang.hmcl.task.Schedulers.javafx(), error -> {
                     if (error == null) {
                         Controllers.dialog(output + "\n" + output.toFile().length() + " B", "实例导出完成", MessageType.SUCCESS);
@@ -449,7 +519,7 @@ public final class InstanceExecutable {
 
     /// Whitelists individual top-level content files and delegates dependency resolution to the pack exporter.
     private static void export(HMCLGameRepository repository, String version, Path launcher,
-                               Contents contents, @Nullable Path runtime, String strategy, boolean includeSettings, @Nullable Path world, Path output, boolean compat) throws Exception {
+                               Contents contents, @Nullable Path runtime, String strategy, boolean includeSettings, @Nullable Path world, Path output, boolean compat, ExeIcon icon) throws Exception {
         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
         var analyzer = org.jackhuang.hmcl.download.LibraryAnalyzer.analyze(
                 repository.getResolvedPreservingPatchesVersion(version), repository.getGameVersion(version).orElse(null));
@@ -486,9 +556,9 @@ public final class InstanceExecutable {
                             settings.getInheritable(org.jackhuang.hmcl.setting.GameSettings::jvmOptionsProperty),
                             settings.getInheritable(org.jackhuang.hmcl.setting.GameSettings::gameArgumentsProperty));
                 }
-                if (world != null) writePortableZip(launcher, pack, runtime, strategy, contents.name(), temporary, spec);
-                else if (spec != null) spec.write(launcher, pack, runtime, strategy, false, temporary);
-                else write(launcher, pack, runtime, strategy, false, temporary);
+                if (world != null) writePortableZip(launcher, pack, runtime, strategy, contents.name(), temporary, spec, icon);
+                else if (spec != null) spec.write(launcher, pack, runtime, strategy, false, temporary, icon);
+                else write(launcher, pack, runtime, strategy, false, temporary, icon);
                 try {
                     Files.createLink(output, temporary);
                 } catch (FileAlreadyExistsException conflict) {
@@ -517,11 +587,11 @@ public final class InstanceExecutable {
 
     /// Builds a portable bundle containing a launcher, a human-readable guide and a sibling world copy.
     private static void writePortableZip(Path launcher, Path pack, @Nullable Path runtime,
-                                         String strategy, String name, Path output, @Nullable CompatPackage spec) throws IOException {
+                                         String strategy, String name, Path output, @Nullable CompatPackage spec, ExeIcon icon) throws IOException {
         Path executable = Files.createTempFile(output.getParent(), ".hpcl-launch-", ".exe");
         try {
-            if (spec == null) write(launcher, pack, runtime, strategy, true, executable);
-            else spec.write(launcher, pack, runtime, strategy, true, executable);
+            if (spec == null) write(launcher, pack, runtime, strategy, true, executable, icon);
+            else spec.write(launcher, pack, runtime, strategy, true, executable, icon);
             try (var zip = new ZipOutputStream(new BufferedOutputStream(Files.newOutputStream(output)));
                  var archive = FileSystems.newFileSystem(pack)) {
                 zip.setLevel(Deflater.BEST_SPEED);
@@ -552,9 +622,11 @@ public final class InstanceExecutable {
     }
 
     /// Appends a fixed-name archive to the native bootstrap. A JAR receives HPCL's normal native launcher prefix.
-    private static void write(Path launcher, Path pack, @Nullable Path runtime, String strategy, boolean portable, Path output) throws IOException {
+    private static void write(Path launcher, Path pack, @Nullable Path runtime, String strategy, boolean portable, Path output, ExeIcon icon) throws IOException {
         try (var raw = new BufferedOutputStream(Files.newOutputStream(output))) {
-            copyResource("/assets/instance-bootstrap.exe", raw);
+            try (var stub = Objects.requireNonNull(ExeIcon.class.getResourceAsStream("/assets/instance-bootstrap.exe"))) {
+                raw.write(icon.apply(stub.readAllBytes()));
+            }
             try (var zip = new ZipOutputStream(raw); var input = new BufferedInputStream(Files.newInputStream(launcher))) {
                 zip.setLevel(Deflater.BEST_SPEED);
                 zip.putNextEntry(new ZipEntry("HPCL.exe"));

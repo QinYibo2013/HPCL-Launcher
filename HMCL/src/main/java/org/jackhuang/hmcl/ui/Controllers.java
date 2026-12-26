@@ -377,6 +377,14 @@ public final class Controllers {
         }
 
         Controllers.stage = stage;
+        if (isInstanceSession()) {
+            Lang.thread(JavaManager::initialize, "Search Java", true);
+            scene = new Scene(InstanceSession.progress());
+            StyleSheets.init(scene);
+            stage.setScene(scene);
+            InstanceSession.start(stage);
+            return;
+        }
 
         stageSizeChangeListener = o -> {
             ReadOnlyDoubleProperty sourceProperty = (ReadOnlyDoubleProperty) o;
@@ -717,7 +725,16 @@ public final class Controllers {
         }
     }
 
+    /// A packaged instance has no main page or decorator.
+    public static boolean isInstanceSession() {
+        return System.getenv("HPCL_COMPAT_TITLE") != null && System.getenv("HPCL_COMPAT_ACCOUNT") != null;
+    }
+
     public static void dialog(Region content) {
+        if (isInstanceSession()) {
+            InstanceSession.dialog(content);
+            return;
+        }
         if (decorator != null) {
             // PCL never covers the launcher with HMCL's modal task-progress
             // dialog. Every TaskExecutorDialogPane (game download / Java
@@ -906,7 +923,7 @@ public final class Controllers {
     }
 
     public static boolean isStopped() {
-        return decorator == null;
+        return isInstanceSession() ? stage == null : decorator == null;
     }
 
     public static void shutdown() {
@@ -920,7 +937,7 @@ public final class Controllers {
         decorator = null;
         stage = null;
         scene = null;
-        onApplicationStop();
+        if (!isInstanceSession()) onApplicationStop();
 
         FXUtils.shutdown();
     }

@@ -262,6 +262,10 @@ val prebuiltCompat = providers.gradleProperty("hpclCompatExe")
 val buildCompat = providers.gradleProperty("buildCompat").orNull == "true"
 
 tasks.processResources {
+    from(rootProject.file("config/launcher/HPCL.ico")) {
+        into("assets")
+        rename { "default-game.ico" }
+    }
     if (buildCompat) {
         dependsOn(compileCompat)
         from(compatBuildDir.map { it.file("hpcl-compat.exe") }) { into("assets") }

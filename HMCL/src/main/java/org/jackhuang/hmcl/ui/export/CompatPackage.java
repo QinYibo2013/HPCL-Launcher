@@ -141,14 +141,12 @@ public record CompatPackage(String title, String minecraft, String loader, int m
     }
 
     /// Append raw files in order followed by a bounded, hashed directory.
-    void write(Path launcher, Path pack, @Nullable Path runtime, String policy, boolean portable, Path output) throws IOException {
+    void write(Path launcher, Path pack, @Nullable Path runtime, String policy, boolean portable, Path output, ExeIcon artwork) throws IOException {
         validatePack(pack, title);
         Map<String, Path> files = new LinkedHashMap<>();
         files.put("HPCL.jar", launcher);
         files.put("modpack.mrpack", pack);
-        if (icon != null && icon.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".png")
-                && Files.isRegularFile(icon, LinkOption.NOFOLLOW_LINKS) && Files.size(icon) <= 1048576)
-            files.put("icon.png", icon);
+
         if (runtime != null) {
             if (!Files.isRegularFile(runtime.resolve("release"), LinkOption.NOFOLLOW_LINKS)
                     || !Files.isRegularFile(runtime.resolve("bin/java.exe"), LinkOption.NOFOLLOW_LINKS))
@@ -165,7 +163,14 @@ public record CompatPackage(String title, String minecraft, String loader, int m
         try (var out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(output)));
              @Nullable InputStream stub = CompatPackage.class.getResourceAsStream("/assets/hpcl-compat.exe")) {
             if (stub == null) throw new IOException("此构建未包含 Windows 兼容外壳，请使用包含该资源的 HPCL。");
-            stream(stub, out, files, policy, portable);
+            Path preview = Files.createTempFile("hpcl-game-icon-", ".png");
+            try {
+                Files.write(preview, artwork.frames[6]);
+                files.put("icon.png", preview);
+                stream(new ByteArrayInputStream(artwork.apply(stub.readAllBytes())), out, files, policy, portable);
+            } finally { Files.deleteIfExists(preview); }
+            if (out.size() == Integer.MAX_VALUE && Files.size(output) >= 0xfff00000L)
+                throw new IOException("Windows 无法加载此大小的单个 EXE，请减少打包内容。");
         }
     }
 

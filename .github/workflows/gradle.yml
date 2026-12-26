@@ -40,7 +40,7 @@ jobs:
       with:
         name: compatibility-bootstrap
         path: |
-          HMCL/build/win7-bootstrap/hpcl-compat.exe
+          HMCL/build/icon-test/*.exe
           HMCL/build/win7-bootstrap/imports.txt
     - name: Get short SHA
       run: echo "SHORT_SHA=${GITHUB_SHA::7}" >> $GITHUB_ENV
@@ -81,4 +81,4 @@ jobs:
           name: compatibility-bootstrap
           path: native
       - name: Check native dialog and large PE overlay on the runner
-        run: python config/instance/win7/smoke.py native/hpcl-compat.exe --large
+        run: python config/instance/win7/smoke.py native/icon-test/hpcl-compat.exe --large

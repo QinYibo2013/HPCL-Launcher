@@ -16,6 +16,34 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Contract tests for the Win32 reader, independent of the build host.
 @NotNullByDefault
 class CompatPackageTest {
+    /// Exercise real Go and MinGW PE images and the bundled ICO.
+    @Test void patchBothBootstraps(@TempDir Path dir) throws Exception {
+        var png = new java.awt.image.BufferedImage(96,48,java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        var g = png.createGraphics();
+        g.setColor(java.awt.Color.RED);
+        g.fillRect(0,0,96,48);
+        g.dispose();
+        Path src = dir.resolve("图标.png");
+        javax.imageio.ImageIO.write(png,"png",src.toFile());
+        var icon = new ExeIcon(src,false);
+        var original = new ExeIcon(getClass().getResourceAsStream("/assets/default-game.ico"),false);
+        assertEquals(7,original.frames.length);
+        assertEquals(0,javax.imageio.ImageIO.read(new ByteArrayInputStream(icon.frames[6])).getRGB(0,0));
+        for (String name : List.of("instance-bootstrap.exe","hpcl-compat.exe")) {
+            try (var input=getClass().getResourceAsStream("/assets/"+name)) {
+                if (input == null && name.equals("hpcl-compat.exe")) continue;
+                byte[] stub = input.readAllBytes();
+                byte[] modified = icon.apply(stub);
+                assertTrue(modified.length>stub.length);
+                if (System.getenv("GITHUB_ACTIONS") != null) {
+                    Path dest = Path.of("build","icon-test",name);
+                    Files.createDirectories(dest.getParent());
+                    Files.write(dest,modified);
+                }
+            }
+        }
+    }
+
     /// The native cursor consumes byte lengths and big-endian numbers.
     private static String field(DataInputStream input) throws IOException {
         return new String(input.readNBytes(input.readInt()), StandardCharsets.UTF_8);

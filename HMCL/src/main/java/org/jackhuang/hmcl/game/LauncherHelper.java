@@ -136,6 +136,11 @@ public final class LauncherHelper {
     public void launch() {
         FXUtils.checkFxUserThread();
 
+        if (Controllers.isInstanceSession()) {
+            launcherVisibility = LauncherVisibility.KEEP;
+            showLogs = false;
+            org.jackhuang.hmcl.ui.InstanceSession.step("正在检查 Java 和游戏依赖……");
+        }
         LOG.info("Launching game version: " + selectedVersion);
 
         // PCL2 shows launch progress on its own PageLaunchLeft/PageSpeedRight
@@ -206,7 +211,7 @@ public final class LauncherHelper {
                 }).withStage("launch.state.dependencies")
                 .thenComposeAsync(() -> gameVersion.map(s -> new GameVerificationFixTask(dependencyManager, s, version.get())).orElse(null))
                 .thenComposeAsync(() -> {
-                    if (setting.getInheritable(GameSettings::allowAutoAgentProperty)
+                    if (Controllers.isInstanceSession() || setting.getInheritable(GameSettings::allowAutoAgentProperty)
                             || setting.getInheritable(GameSettings::noJVMOptionsProperty)
                             || setting.getInheritable(GameSettings::noOptimizingJVMOptionsProperty)
                             || Boolean.TRUE.equals(state().getShownTips().get(LWJGL_3_4_1_TIP))
@@ -227,7 +232,10 @@ public final class LauncherHelper {
                         return Task.fromCompletableFuture(future);
                     }
                 })
-                .thenComposeAsync(() -> logIn(account).withStage("launch.state.logging_in"))
+                .thenComposeAsync(() -> {
+                    if (Controllers.isInstanceSession()) org.jackhuang.hmcl.ui.InstanceSession.step("正在验证账户……");
+                    return logIn(account).withStage("launch.state.logging_in");
+                })
                 .thenComposeAsync(authInfo -> Task.supplyAsync(() -> {
                     LaunchOptions.Builder launchOptionsBuilder = repository.getLaunchOptions(
                             selectedVersion, javaVersionRef.get(), repository.getBaseDirectory(), javaAgents, javaArguments, false);
@@ -259,7 +267,10 @@ public final class LauncherHelper {
                                     ? null // Unnecessary to start listening to game process output when close launcher immediately after game launched.
                                     : new HMCLProcessListener(repository, version.get(), authInfo, launchOptions, launchingLatch, gameVersion.isPresent())
                     );
-                }).thenComposeAsync(launcher -> Task.supplyAsync(launcher::launch))
+                }).thenComposeAsync(launcher -> {
+                    if (Controllers.isInstanceSession()) org.jackhuang.hmcl.ui.InstanceSession.step("正在启动 Minecraft……");
+                    return Task.supplyAsync(launcher::launch);
+                })
                 .thenAcceptAsync(process -> {
                     PROCESSES.add(new WeakReference<>(process));
                     if (launcherVisibility == LauncherVisibility.CLOSE)
@@ -282,7 +293,7 @@ public final class LauncherHelper {
         // Keep the pane as the cancellation/close carrier for the legacy
         // lifecycle below, but render everything on the PCL2 progress page.
         launchingStepsPane.setExecutor(executor, false);
-        Controllers.showLaunchProgress(executor, selectedVersion, account, () -> executor.cancel());
+        if (!Controllers.isInstanceSession()) Controllers.showLaunchProgress(executor, selectedVersion, account, () -> executor.cancel());
         executor.addTaskListener(new TaskListener() {
 
             @Override
@@ -294,6 +305,12 @@ public final class LauncherHelper {
                         launchingStepsPane.fireEvent(new DialogCloseEvent());
                         if (!success) {
                             Exception ex = executor.getException();
+                            if (Controllers.isInstanceSession()) {
+                                if (ex instanceof CancellationException) Launcher.stopApplication();
+                                else org.jackhuang.hmcl.ui.InstanceSession.error("请检查账户、Java 和游戏依赖。" +
+                                        (ex == null ? "" : " (" + ex.getClass().getSimpleName() + ")"));
+                                return;
+                            }
                             if (ex != null && !(ex instanceof CancellationException)) {
                                 String message;
                                 if (ex instanceof ModpackCompletionException) {
@@ -894,6 +911,11 @@ public final class LauncherHelper {
         }
 
         private void finishLaunch() {
+            if (Controllers.isInstanceSession()) {
+                launchingLatch.countDown();
+                runLater(() -> { if (Controllers.getStage() != null) Controllers.getStage().hide(); });
+                return;
+            }
             switch (launcherVisibility) {
                 case HIDE_AND_REOPEN:
                     runLater(() -> {
@@ -984,6 +1006,13 @@ public final class LauncherHelper {
 
             launchingLatch.countDown();
 
+            if (Controllers.isInstanceSession()) {
+                runLater(() -> {
+                    if (exitType == ExitType.NORMAL || exitType == ExitType.INTERRUPTED) Launcher.stopApplication();
+                    else org.jackhuang.hmcl.ui.InstanceSession.error("Minecraft 异常退出，退出码 " + exitCode);
+                });
+                return;
+            }
             if (exitType == ExitType.INTERRUPTED)
                 return;
 
