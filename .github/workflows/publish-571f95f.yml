@@ -19,10 +19,10 @@ jobs:
           set -euo pipefail
           mkdir dist
           cd dist
-          gh api repos/QinYibo2013/HPCL-Launcher/actions/artifacts/17893880489/zip > HPCL-3.17.dev-571f95f.jar
-          gh api repos/QinYibo2013/HPCL-Launcher/actions/artifacts/17893188611/zip > HPCL-3.17.dev-571f95f.sh
-          gh api repos/QinYibo2013/HPCL-Launcher/actions/artifacts/17893049227/zip > HPCL-3.17.dev-571f95f.deb
-          gh api repos/QinYibo2013/HPCL-Launcher/actions/artifacts/17893019338/zip > HPCL-3.17.dev-571f95f.exe
+          curl -fsSL --retry 2 -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/QinYibo2013/HPCL-Launcher/actions/artifacts/17893880489/zip > HPCL-3.17.dev-571f95f.jar
+          curl -fsSL --retry 2 -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/QinYibo2013/HPCL-Launcher/actions/artifacts/17893188611/zip > HPCL-3.17.dev-571f95f.sh
+          curl -fsSL --retry 2 -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/QinYibo2013/HPCL-Launcher/actions/artifacts/17893049227/zip > HPCL-3.17.dev-571f95f.deb
+          curl -fsSL --retry 2 -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/QinYibo2013/HPCL-Launcher/actions/artifacts/17893019338/zip > HPCL-3.17.dev-571f95f.exe
       - name: Publish original build and print public asset URLs
         env:
           GH_TOKEN: ${{ github.token }}
