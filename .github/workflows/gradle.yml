@@ -40,6 +40,7 @@ jobs:
       with:
         name: compatibility-bootstrap
         path: |
+          HMCL/build/libs/HPCL-*.jar
           HMCL/build/icon-test/*.exe
           HMCL/build/win7-bootstrap/imports.txt
     - name: Get short SHA
@@ -80,5 +81,10 @@ jobs:
         with:
           name: compatibility-bootstrap
           path: native
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '21'
+          java-package: 'jdk+fx'
       - name: Check native dialog and large PE overlay on the runner
-        run: python config/instance/win7/smoke.py native/icon-test/hpcl-compat.exe --large
+        run: python config/instance/win7/smoke.py native/icon-test/hpcl-compat.exe --large --direct

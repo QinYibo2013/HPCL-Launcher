@@ -153,6 +153,10 @@ inline void runHPCL(const Package& p,const Runtime& host,const Runtime& game,S p
         data+=L"\\"+hex(id.finish()).substr(0,20);directory(data);
     }
     for(auto key:{L"JAVA_TOOL_OPTIONS",L"_JAVA_OPTIONS",L"JDK_JAVA_OPTIONS",L"CLASSPATH"})settings.erase(key);
+    if(portable.empty()){
+        portable=data+L"\\.minecraft";
+        directory(portable);
+    }
     settings[L"HPCL_LOCAL_HOME"]=data+L"\\.hpcl";
     settings[L"HPCL_USER_HOME"]=data+L"\\user";
     settings[L"HPCL_PORTABLE_MINECRAFT"]=portable;

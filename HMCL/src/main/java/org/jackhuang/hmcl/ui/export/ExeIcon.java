@@ -104,7 +104,7 @@ final class ExeIcon {
     private static int align(int n,int a) {return (n+a-1)/a*a;}
 
     /// Append a new resource section before the overlay. Copy the old directory unchanged
-    /// except for the root. Its absolute leaf RVAs still point at the original sections.
+    /// except for the root. Rebase embedded data RVAs so Windows can load the manifest.
     byte[] apply(byte[] exe) throws IOException {
         var b=ByteBuffer.wrap(exe).order(ByteOrder.LITTLE_ENDIAN);
         int pe=b.getInt(60), opt=pe+24, count=Short.toUnsignedInt(b.getShort(pe+6));
@@ -136,7 +136,7 @@ final class ExeIcon {
             for(var entry:root.entrySet()){
                 if(entry.getKey()==3||entry.getKey()==14) continue;
                 int child=entry.getValue()&0x7fffffff;
-                relocate(res,shift,child,2);
+                relocate(res,shift,child,2,base+shift-old);
                 entry.setValue((child+shift)|Integer.MIN_VALUE);
             }
         }
@@ -171,15 +171,16 @@ final class ExeIcon {
         return result;
     }
 
-    /// Retain manifest and version metadata without moving their data.
-    private static void relocate(ByteBuffer r,int shift,int dir,int depth) throws IOException {
+    /// Retain manifest and version metadata inside the relocated directory.
+    private static void relocate(ByteBuffer r,int shift,int dir,int depth,int delta) throws IOException {
         if(depth<=0) throw new IOException("资源树深度错误");
         int p=shift+dir;
         int n=Short.toUnsignedInt(r.getShort(p+12))+Short.toUnsignedInt(r.getShort(p+14));
         for(int i=0;i<n;i++){
             int item=p+16+8*i, name=r.getInt(item), off=r.getInt(item+4);
             if(name<0) r.putInt(item,name+shift);
-            if(off<0) relocate(r,shift,off&Integer.MAX_VALUE,depth-1);
+            if(off<0) relocate(r,shift,off&Integer.MAX_VALUE,depth-1,delta);
+            else r.putInt(shift+off,r.getInt(shift+off)+delta);
             r.putInt(item+4,off+shift);
         }
     }

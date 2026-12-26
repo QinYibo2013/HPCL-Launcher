@@ -1,0 +1,27 @@
+name: Read HMCL history
+on:
+  push:
+    branches: [build]
+    paths: ['.github/workflows/core-inspect.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare official stable releases
+        run: |
+          curl -fsSL https://api.github.com/repos/HMCL-dev/HMCL/releases/latest | jq '{tag_name,published_at,prerelease}' || true
+          git remote add hmcl https://github.com/HMCL-dev/HMCL.git
+          git fetch -q --no-tags hmcl HEAD:refs/remotes/hmcl/head '+refs/tags/*:refs/hmcl/*'
+          git for-each-ref --sort=-creatordate --count=12 --format='%(refname) %(objectname)' refs/hmcl/
+          git merge-base HEAD refs/remotes/hmcl/head || true
+          git log -10 --format='%h %s' -- HMCLCore
+          for tag in $(git for-each-ref --sort=-creatordate --count=9 --format='%(refname)' refs/hmcl/); do
+            echo "$tag $(git diff --shortstat "$tag" HEAD -- HMCLCore HMCLBoot)"
+          done
+          git log -4 --format='%h %s' refs/remotes/hmcl/head
