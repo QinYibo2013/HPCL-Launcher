@@ -82,8 +82,13 @@ final class InstanceOverrides {
     /// Adds overrides to the temporary pack without modifying game files.
     static void add(Path pack, Path versionRoot, Path game, boolean settings, @Nullable Path world,
                     InstanceExecutable.Contents contents) throws IOException {
+        add(pack,versionRoot,game,settings,world,contents,true);
+    }
+
+    static void add(Path pack, Path versionRoot, Path game, boolean settings, @Nullable Path world,
+                    InstanceExecutable.Contents contents, boolean downloads) throws IOException {
         Path index = versionRoot.resolve("modrinth.index.json");
-        boolean hasIndex = Files.isRegularFile(index, LinkOption.NOFOLLOW_LINKS);
+        boolean hasIndex = downloads && Files.isRegularFile(index, LinkOption.NOFOLLOW_LINKS);
         boolean hasScreenshots = contents.files().stream().anyMatch(path -> path.startsWith("screenshots/"));
         boolean hasOverrides = settings || world != null || contents.sodium() || contents.servers() || hasScreenshots;
         if (!hasIndex && !hasOverrides) return;

@@ -1,0 +1,60 @@
+"""Windows-only shell smoke tests. No user account, network or game required."""
+import ctypes as c
+from ctypes import wintypes as w
+import hashlib
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.stdout.reconfigure(encoding='utf-8')
+ui = c.WinDLL('user32', use_last_error=True)
+ui.FindWindowW.restype = w.HWND
+ui.FindWindowW.argtypes = [w.LPCWSTR, w.LPCWSTR]
+ui.GetDlgItem.restype = w.HWND
+ui.GetDlgItem.argtypes = [w.HWND, c.c_int]
+ui.SendMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+ui.GetWindowThreadProcessId.argtypes = [w.HWND, c.POINTER(w.DWORD)]
+ui.SetWindowTextW.argtypes = [w.HWND, w.LPCWSTR]
+ui.GetWindowTextW.argtypes = [w.HWND, w.LPWSTR, c.c_int]
+ui.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+
+import os, uuid, shutil
+with tempfile.TemporaryDirectory(prefix='中文 游戏 & ') as base:
+    exe=Path(base)/'26.2-Fabric 0.19.3.exe'
+    shutil.copyfile(sys.argv[1],exe)
+    data=exe.read_bytes()
+    assert data.endswith(b'HPCLD02!') and b'HPCL.jar' not in data and b'HPCL.exe' not in data
+    assert b'org.jackhuang.hmcl.Main' not in data and b'sample.GameProbe' in data
+    result=Path(base)/'result.txt'
+    for i,name in enumerate(('User_1','User_2')):
+        result.unlink(missing_ok=True)
+        proc=subprocess.Popen([str(exe)],env=dict(os.environ,PROBE_RESULT=str(result)))
+        try:
+            for _ in range(160):
+                hwnd=ui.FindWindowW('#32770','独立游戏 26.2')
+                pid=w.DWORD()
+                if hwnd:
+                    ui.GetWindowThreadProcessId(hwnd,c.byref(pid))
+                    if pid.value==proc.pid:break
+                time.sleep(.05)
+            else: raise RuntimeError('native dialog missing')
+            edit=ui.GetDlgItem(hwnd,105)
+            assert edit
+            buf=c.create_unicode_buffer(512)
+            ui.GetWindowTextW(edit,buf,len(buf))
+            if i:assert buf.value=='User_1'
+            ui.SetWindowTextW(edit,name)
+            ui.SendMessageW(ui.GetDlgItem(hwnd,106),0xf1,1,0)
+            ui.PostMessageW(hwnd,0x111,1,0)
+            try: assert proc.wait(35)==0
+            except subprocess.TimeoutExpired:
+                ui.GetWindowTextW(ui.GetDlgItem(hwnd,109),buf,len(buf))
+                raise RuntimeError(buf.value)
+            expected=uuid.UUID(bytes=hashlib.md5(('OfflinePlayer:'+name).encode()).digest(),version=3)
+            assert result.read_text()==name+','+expected.hex
+            print('PASS native prompt, one click, game class, classpath, arguments, offline UUID, no JavaFX',i+1)
+        finally:
+            if proc.poll() is None:proc.kill()
