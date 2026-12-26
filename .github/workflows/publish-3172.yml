@@ -1,0 +1,97 @@
+name: Publish HPCL 3.17.2
+on:
+  push:
+    branches: [release-3172]
+    paths-ignore: ['**.md']
+permissions:
+  contents: read
+env:
+  VERSION_ROOT: '3.17'
+  BUILD_NUMBER: '2'
+  VERSION_TYPE: dev
+jobs:
+  package:
+    if: github.repository == 'QinYibo2013/HPCL-Launcher' && github.ref == 'refs/heads/release-3172'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '21'
+          java-package: jdk+fx
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Install Windows cross compiler
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y g++-mingw-w64-x86-64-posix cmake ninja-build
+      - name: Build with the approved public application registration
+        env:
+          HPCL_BUILD_MICROSOFT_CLIENT_ID: ${{ secrets.HPCL_BUILD_MICROSOFT_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          # Only the public application identifier from HPCL's pinned registration.
+          if [[ -z "$HPCL_BUILD_MICROSOFT_CLIENT_ID" ]]; then
+            HPCL_BUILD_MICROSOFT_CLIENT_ID=$(curl -fsSL --retry 2 'https://raw.githubusercontent.com/QinYibo2013/HPCL-Launcher/b542ba33adfe2578cec11f64e6ec5cfc11614578/config/review-app-id.txt' | tr -d '\r\n')
+          fi
+          if ! [[ "$HPCL_BUILD_MICROSOFT_CLIENT_ID" =~ ^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$ ]]; then
+            echo '::error::缺少有效的 HPCL 微软公共客户端 ID'
+            exit 1
+          fi
+          echo "::add-mask::$HPCL_BUILD_MICROSOFT_CLIENT_ID"
+          export HPCL_BUILD_MICROSOFT_CLIENT_ID
+          ./gradlew :HMCL:makeDeb -PbuildCompat=true --no-daemon --console=plain
+          python3 - <<'PY'
+          import glob, os, zipfile
+          jar, = glob.glob('HMCL/build/libs/HPCL-*.jar')
+          with zipfile.ZipFile(jar) as z:
+              props = z.read('assets/hmcl.properties').decode().splitlines()
+              if 'hmcl.microsoft.auth.id=' + os.environ['HPCL_BUILD_MICROSOFT_CLIENT_ID'] not in props:
+                  raise SystemExit('Microsoft client ID packaging failed')
+              assert 'hmcl.version=3.17.2' in props
+              for p in ('assets/hpcl-compat.exe','assets/instance-bootstrap.exe'):
+                  with z.open(p) as f:
+                      assert f.read(2)==b'MZ'
+              for c in ('game/GameInstanceManifest','game/LaunchGameInstance','launch/DefaultLauncher','ui/InstanceSession','ui/export/ExeIcon'):
+                  z.getinfo('org/jackhuang/hmcl/'+c+'.class')
+              print('Client ID, instance API and Windows entry points present:',jar,os.stat(jar).st_size)
+          PY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hpcl-distributions
+          path: |
+            HMCL/build/libs/HPCL-3.17.2.jar
+            HMCL/build/libs/HPCL-3.17.2.exe
+            HMCL/build/libs/HPCL-3.17.2.sh
+            HMCL/build/libs/HPCL-3.17.2.deb
+            docs/releases/HPCL-3.17.2.md
+          if-no-files-found: error
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: hpcl-distributions
+      - name: Publish preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: QinYibo2013/HPCL-Launcher
+          TAG: HPCL-3.17.2
+        run: |
+          set -euo pipefail
+          cp docs/releases/$TAG.md notes.md
+          cd HMCL/build/libs
+          notes="$GITHUB_WORKSPACE/notes.md"
+          printf '\n\n### SHA-256\n\n```text\n' >> "$notes"
+          sha256sum "$TAG".{jar,exe,sh,deb} >> "$notes"
+          printf '```\n' >> "$notes"
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then exit 1; fi
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/release-3172" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --prerelease --latest=false --notes-file "$notes" "$TAG".{jar,exe,sh,deb}
+          gh release view "$TAG" --json url,isDraft,isPrerelease,assets --jq '[.url,.isDraft,.isPrerelease,(.assets[] | [.name,.size,.state])]'
