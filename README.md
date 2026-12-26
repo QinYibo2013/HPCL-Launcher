@@ -5,7 +5,7 @@
 <h1 align="center">HPCL Launcher</h1>
 
 <p align="center">
-  <a href="https://github.com/KJLLin/HPCL-Launcher/releases">下载与更新说明</a> ·
+  <a href="https://github.com/QinYibo2013/HPCL-Launcher/releases/tag/v3.17.dev-571f95f">下载与更新说明</a> ·
   <a href="#quick-start">快速开始</a> ·
   <a href="#credentials">登录与下载源</a> ·
   <a href="#build">从源码构建</a> ·
@@ -16,12 +16,20 @@ HPCL 是一款独立的 Minecraft: Java Edition 启动器。它基于 [HMCL](htt
 
 > **选择下载版本**　请认准标题中的版本号和代码提交。标有 `Ownership Review` 的独立送审包仅供审核，与本分支的功能和账户规则不同。
 
+## 协作版 3.17.dev-571f95f
+
+**[下载 JAR](https://github.com/QinYibo2013/HPCL-Launcher/releases/download/v3.17.dev-571f95f/HPCL-3.17.dev-571f95f.jar)** · [其他平台和校验值](https://github.com/QinYibo2013/HPCL-Launcher/releases/tag/v3.17.dev-571f95f) · [更新记录](docs/releases/571f95f.md)
+
+使用 Java 17+，推荐带 JavaFX 的 Java 21。在「版本管理 → 管理 → 打包为单个文件」中选择标准或 Windows 兼容模式，再选默认图标、实例图标或本地图片。兼容模式下，本地玩家每次打开 EXE 都能改名，点击一次「开始游戏」即可进入准备流程。
+
+此预览版基于 HPCL v3.17.1.4，部分移植了 HMCL 3.17.3 的改动。Windows 7、10、11 和 Forge 游戏实机兼容性仍待确认。未内置微软登录及 CurseForge 服务配置。请从本仓库手动更新协作版。
+
 <a id="quick-start"></a>
 
 ## 快速开始
 
 1. 安装 **Java 17 或更高版本**，推荐使用带 JavaFX 的 Java 21。启动器使用的 Java 和游戏实例需要的 Java 可以不同。
-2. 打开[本仓库的发布页](https://github.com/KJLLin/HPCL-Launcher/releases)，按平台选择一个文件。首次使用建议放在单独的可写目录中，升级前请备份存档。
+2. 打开[本仓库的发布页](https://github.com/QinYibo2013/HPCL-Launcher/releases)，按平台选择一个文件。首次使用建议放在单独的可写目录中，升级前请备份存档。
 3. 打开启动器，在首页选择账户，在「下载」中安装游戏版本和所需的加载器，再回到首页选择实例并点击「开始游戏」。
 
 | 文件 | 适用平台 | 使用方式 |
@@ -82,7 +90,7 @@ HPCL 是一款独立的 Minecraft: Java Edition 启动器。它基于 [HMCL](htt
 
 ## 更新来源
 
-[内置更新检查](HMCL/src/main/java/org/jackhuang/hmcl/upgrade/HPCLUpdateManager.java)读取[本仓库的发布页](https://github.com/KJLLin/HPCL-Launcher/releases)。稳定通道排除预发布版，测试通道也会检查预发布版。
+[内置更新检查](HMCL/src/main/java/org/jackhuang/hmcl/upgrade/HPCLUpdateManager.java)读取[KJLLin 上游的发布页](https://github.com/KJLLin/HPCL-Launcher/releases)。稳定通道排除预发布版，测试通道也会检查预发布版。
 
 <a id="build"></a>
 
@@ -91,7 +99,7 @@ HPCL 是一款独立的 Minecraft: Java Edition 启动器。它基于 [HMCL](htt
 使用带 JavaFX 的 JDK 21（例如 Zulu FX 或 Liberica Full）。仓库自带 Gradle Wrapper。Windows 下可将 `./gradlew` 替换为 `.\gradlew.bat`。
 
 ```bash
-git clone https://github.com/KJLLin/HPCL-Launcher.git
+git clone --branch release-571f95f https://github.com/QinYibo2013/HPCL-Launcher.git
 cd HPCL-Launcher
 
 # 只构建可运行的 JAR

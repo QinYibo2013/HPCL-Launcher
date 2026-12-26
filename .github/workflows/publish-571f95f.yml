@@ -12,13 +12,17 @@ jobs:
     if: github.repository == 'QinYibo2013/HPCL-Launcher' && github.actor == 'QinYibo2013'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v7
-        with:
-          github-token: ${{ github.token }}
-          run-id: 51900121140
-          artifact-ids: '17893880489,17893188611,17893049227,17893019338'
-          merge-multiple: true
-          path: dist
+      - name: Retrieve raw release files from the original run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir dist
+          cd dist
+          gh api repos/QinYibo2013/HPCL-Launcher/actions/artifacts/17893880489/zip > HPCL-3.17.dev-571f95f.jar
+          gh api repos/QinYibo2013/HPCL-Launcher/actions/artifacts/17893188611/zip > HPCL-3.17.dev-571f95f.sh
+          gh api repos/QinYibo2013/HPCL-Launcher/actions/artifacts/17893049227/zip > HPCL-3.17.dev-571f95f.deb
+          gh api repos/QinYibo2013/HPCL-Launcher/actions/artifacts/17893019338/zip > HPCL-3.17.dev-571f95f.exe
       - name: Publish original build and print public asset URLs
         env:
           GH_TOKEN: ${{ github.token }}
