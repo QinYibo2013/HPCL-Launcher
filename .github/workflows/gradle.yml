@@ -3,6 +3,7 @@ name: Java CI
 on:
   push:
     branches: [build]
+    paths-ignore: ['.github/workflows/core-inspect.yml']
 
 permissions:
   contents: read
