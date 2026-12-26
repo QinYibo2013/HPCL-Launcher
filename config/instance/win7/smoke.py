@@ -44,9 +44,12 @@ with tempfile.TemporaryDirectory(prefix='中文 游戏 & ') as base:
             edit=ui.GetDlgItem(hwnd,105)
             assert edit
             buf=c.create_unicode_buffer(512)
-            ui.GetWindowTextW(edit,buf,len(buf))
+            ui.SendMessageW(edit,13,len(buf),c.addressof(buf))
             if i:assert buf.value=='User_1'
-            ui.SetWindowTextW(edit,name)
+            value=c.create_unicode_buffer(name)
+            assert ui.SendMessageW(edit,12,0,c.addressof(value))
+            ui.SendMessageW(edit,13,len(buf),c.addressof(buf))
+            assert buf.value==name
             ui.SendMessageW(ui.GetDlgItem(hwnd,106),0xf1,1,0)
             ui.PostMessageW(hwnd,0x111,1,0)
             try: assert proc.wait(35)==0
@@ -57,4 +60,4 @@ with tempfile.TemporaryDirectory(prefix='中文 游戏 & ') as base:
             assert result.read_text()==name+','+expected.hex
             print('PASS native prompt, one click, game class, classpath, arguments, offline UUID, no JavaFX',i+1)
         finally:
-            if proc.poll() is None:proc.kill()
+            if proc.poll() is None:proc.kill();proc.wait()
