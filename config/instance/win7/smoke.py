@@ -90,7 +90,8 @@ public class Probe {
 }''')
     subprocess.run(['javac','--release','17',path.name],cwd=folder,check=True)
     jar = version / (name+'.jar')
-    subprocess.run(['jar','cf',str(jar.relative_to(folder)),'Probe.class'],cwd=folder,check=True)
+    (folder/'version.json').write_text(json.dumps({'id':'1.20.5','name':'1.20.5','world_version':3837,'protocol_version':766,'stable':True}))
+    subprocess.run(['jar','cf',str(jar.relative_to(folder)),'Probe.class','version.json'],cwd=folder,check=True)
     idx = game / 'assets' / 'indexes' / 'probe.json'
     idx.parent.mkdir(parents=True)
     idx.write_text('{"objects":{}}')
@@ -127,7 +128,7 @@ public class Probe {
             ui.SendMessageW(edit,0x000d,len(actual),c.addressof(actual))
             assert actual.value==user
             ui.PostMessageW(window,0x111,1,0)
-            for _ in range(240):
+            for _ in range(170):
                 if proc.poll() is not None: break
                 if ui.FindWindowW('#32770',name) and ui.GetDlgItem(window,114) and ui.IsWindowVisible(w.HWND(ui.GetDlgItem(window,114))): break
                 time.sleep(.2)
@@ -137,11 +138,13 @@ public class Probe {
                 print('Native status',buf.value)
                 subprocess.run(['powershell','-NoProfile','-Command','Get-Process java,javaw -ErrorAction SilentlyContinue | Select ProcessName,MainWindowTitle; if (Get-Process java -ErrorAction SilentlyContinue) { jps -l }'])
                 cache = Path(os.environ['LOCALAPPDATA']) / 'HPCL' / 'Compat'
+                import re
                 for log in cache.rglob('*.log'):
                     print(log.name)
                     for line in log.read_text(errors='ignore').splitlines():
-                        if 'Exception' in line or 'ERROR' in line or 'Launching game version' in line:
-                            print(line[:150])
+                        if re.search(r'token|access[_ -]?key|client[_ -]?id|authorization|password|cookie|launch command|command line',line,re.I): continue
+                        if any(x in line for x in ('Exception','ERROR','WARN','@.game.','@.task.','@.download.', '@.java.','@.launch.')):
+                            print(re.sub(r'[A-Za-z0-9_-]{28,}', '[redacted]',line[:200]))
                 raise RuntimeError('Direct launch failed, probe executed='+str(result.exists()))
             assert proc.returncode==0
             expected=uuid.UUID(bytes=hashlib.md5(('OfflinePlayer:'+user).encode()).digest(),version=3)
