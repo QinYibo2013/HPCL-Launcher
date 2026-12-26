@@ -60,6 +60,9 @@ def main():
         tag=opt.tag
     else:
         req=urllib.request.Request('https://api.github.com/repos/HMCL-dev/HMCL/releases/latest', headers={'User-Agent':'HPCL-sync'})
+        token=os.environ.get('HMCL_READ_TOKEN')
+        if token:
+            req.add_unredirected_header('Authorization', 'Bearer '+token)
         with urllib.request.urlopen(req,timeout=30) as response:
             release=json.load(response)
         if release['draft'] or release['prerelease']: raise ValueError('Expected a stable release')

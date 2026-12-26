@@ -27,6 +27,8 @@ jobs:
         with:
           persist-credentials: false
       - id: plan
+        env:
+          HMCL_READ_TOKEN: ${{ github.token }}
         run: |
           python3 -m py_compile tools/hmcl_sync.py
           python3 tools/hmcl_sync.py --prepare
