@@ -1,0 +1,68 @@
+name: Publish HPCL 571f95f
+on:
+  push:
+    branches: [release-571f95f]
+    paths: ['.github/workflows/publish-571f95f.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency: publish-571f95f
+jobs:
+  publish:
+    if: github.repository == 'QinYibo2013/HPCL-Launcher' && github.actor == 'QinYibo2013'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51900121140
+          artifact-ids: '17893880489,17893188611,17893049227,17893019338'
+          merge-multiple: true
+          path: dist
+      - name: Publish original build and print public asset URLs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: QinYibo2013/HPCL-Launcher
+          TAG: v3.17.dev-571f95f
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -c <<'SUM'
+          7fb46966b897a6b5b13014b3e0f82fb2e51356c8e354cf496dd4196a5cfd0eef  HPCL-3.17.dev-571f95f.jar
+          3e839dcb25ef5c4e2ba7119f71a3f0882851c23480359547412aeb9b662592a1  HPCL-3.17.dev-571f95f.sh
+          e2b2f4f76bcd3360c74e9c5834276a113d4b671f8ed5318c7ca86c65d3bb15a1  HPCL-3.17.dev-571f95f.deb
+          ea5d588ffef838082e054dcc40ea1eb9c89cacb69adcc0332623c63d12145417  HPCL-3.17.dev-571f95f.exe
+          SUM
+          cat > notes.md <<'NOTES'
+          这次主要改了「打包为单个文件」。导出时可以换图标，使用 Windows 兼容模式的玩家每次打开 EXE 都能自己填写用户名。
+          
+          ## 更新内容
+          
+          - **新增 Windows 兼容模式。** 在「版本管理 → 管理 → 打包为单个文件」里选择原生 Win32 外壳。默认仍使用原来的 Go 外壳。
+          - **填写用户名后直接启动。** 本地账户可记住上次的名字，也可以随时改名。点一次「开始游戏」，由后台准备 Java 和实例文件，无需进入启动器主页。
+          - **两种模式都能换图标。** 可以保留 HPCL 图标、使用实例图标或从本机选图。图标写入 EXE，分发时不用再带一份图片。
+          - **内核维护。** 基于 [HPCL 3.17.1.4](https://github.com/KJLLin/HPCL-Launcher/releases/tag/v3.17.1.4)，在 HMCL 3.16.4 基线上移植了 3.17.3 的部分硬件检测、游戏版本识别、原生库映射和 TLS 处理改动。[查看移植范围和待办](https://github.com/QinYibo2013/HPCL-Launcher/blob/571f95f77b2512476c0135a9c93bb85fe2c8a9c6/docs/HMCL-SYNC.md)。
+          
+          ## 下载与校验
+          
+          需要 Java 17 或更高版本，推荐 Java 21。Windows 可下载 EXE，macOS 和 Linux 可下载 JAR，Linux 另有 SH 和 DEB。下方附件均为启动器，不含游戏文件。
+          
+          | 文件 | SHA-256 |
+          | --- | --- |
+          | [HPCL-3.17.dev-571f95f.jar](https://github.com/QinYibo2013/HPCL-Launcher/releases/download/v3.17.dev-571f95f/HPCL-3.17.dev-571f95f.jar) | `7fb46966b897a6b5b13014b3e0f82fb2e51356c8e354cf496dd4196a5cfd0eef` |
+          | [HPCL-3.17.dev-571f95f.sh](https://github.com/QinYibo2013/HPCL-Launcher/releases/download/v3.17.dev-571f95f/HPCL-3.17.dev-571f95f.sh) | `3e839dcb25ef5c4e2ba7119f71a3f0882851c23480359547412aeb9b662592a1` |
+          | [HPCL-3.17.dev-571f95f.deb](https://github.com/QinYibo2013/HPCL-Launcher/releases/download/v3.17.dev-571f95f/HPCL-3.17.dev-571f95f.deb) | `e2b2f4f76bcd3360c74e9c5834276a113d4b671f8ed5318c7ca86c65d3bb15a1` |
+          | [HPCL-3.17.dev-571f95f.exe](https://github.com/QinYibo2013/HPCL-Launcher/releases/download/v3.17.dev-571f95f/HPCL-3.17.dev-571f95f.exe) | `ea5d588ffef838082e054dcc40ea1eb9c89cacb69adcc0332623c63d12145417` |
+          
+          ## 使用须知
+          
+          这是协作版预发布构建，发布前未追加测试。Windows 7 SP1、10、11 真机和 Forge 实际游戏启动仍待验证。兼容模式需要系统能运行 64 位 Java 17+ 与 JavaFX，游戏另有版本要求。请控制单个 EXE 在 4 GiB 以内，首次安装可能需要联网下载依赖。
+          
+          本构建未注入微软登录或 CurseForge 服务配置。内置更新仍指向上游，协作版请从本仓库手动下载。
+          NOTES
+          if gh release view "$TAG" >/dev/null 2>&1 || gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo 'Existing tag or release, no overwrite'
+            exit 1
+          fi
+          gh release create "$TAG" --target 571f95f77b2512476c0135a9c93bb85fe2c8a9c6 --title 'HPCL Launcher 3.17.dev-571f95f (预发布版)' --prerelease --latest=false --notes-file notes.md HPCL-3.17.dev-571f95f.jar HPCL-3.17.dev-571f95f.sh HPCL-3.17.dev-571f95f.deb HPCL-3.17.dev-571f95f.exe
+          gh release view "$TAG" --json url,isDraft,isPrerelease,assets --jq '[.url,.isDraft,.isPrerelease,(.assets[] | [.url,.size,.state])]'
