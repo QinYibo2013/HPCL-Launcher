@@ -29,6 +29,7 @@ dependencies {
     api(libs.nanohttpd)
     api(libs.jsoup)
     api(libs.chardet)
+    api(libs.kala.encoding.detector)
     api(libs.jna)
     api(libs.pci.ids)
     api(libs.hello.nbt)

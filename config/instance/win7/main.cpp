@@ -114,7 +114,9 @@ struct Session {
         }
     }
     void execute(){
-        prepare(package,cancel,[&](bool cached,int pct){PostMessageW(w,STEP,cached?1:0,pct);});
+        auto progress=[&](bool cached,int pct){PostMessageW(w,STEP,cached?1:0,pct);};
+        // Validate only the portable JVM before probing. Do not unpack the game on Java failure.
+        prepare(package,cancel,true,progress);
         PostMessageW(w,STEP,2,0);
         Runtime host,game;
         for(auto r:candidates(package,manual,policy)){
@@ -122,7 +124,7 @@ struct Session {
             if(probe(r,cancel)){
                 details+=L"\r\n"+r.summary()+L"\r\n";
                 if(host.exe.empty()&&r.major>=17)host=r;
-                if(game.exe.empty()&&r.major>=package.minimum&&(manual.empty()||r.exe==manual))game=r;
+                if(game.exe.empty()&&r.major>=package.minimum&&(manual.empty()||lower(r.exe)==lower(manual)))game=r;
             }else details+=L"\r\n无法运行或架构不符 · "+r.exe+L"\r\n";
             if(!game.exe.empty()&&!host.exe.empty())break;
         }
@@ -130,6 +132,7 @@ struct Session {
             fail(os+L" · Java 运行环境不兼容\r\n"+(host.exe.empty()?S(L"启动器需要可运行的 64 位 Java 17+"):
                  L"请选择可运行的 64 位 Java "+to_wstring(package.minimum)+L" 或更高版本"),ERROR_BAD_ENVIRONMENT);
         }
+        prepare(package,cancel,false,progress);
         PostMessageW(w,STEP,3,0);
         runHPCL(package,host,game,policy,type,user,cancel,w);
     }

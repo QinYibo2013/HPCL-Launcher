@@ -70,4 +70,8 @@ public final class ResponseCodeException extends IOException {
     public String getData() {
         return data;
     }
+    public ResponseCodeException(org.glavo.url.WebURL url, int code) { this(url.toString(),code); }
+    public ResponseCodeException(org.glavo.url.WebURL url, int code, Throwable cause) { this(url.toString(),code,cause); }
+    public ResponseCodeException(org.glavo.url.WebURL url, int code, String data) { this(url.toString(),code,data); }
+    public String getUrl() { return getUri(); }
 }

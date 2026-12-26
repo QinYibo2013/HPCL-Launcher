@@ -295,4 +295,9 @@ public class Library implements Comparable<Library>, Validation {
         if (artifact == null)
             throw new JsonParseException("Library.name cannot be null");
     }
+    org.jackhuang.hmcl.game.tlauncher.TLauncherLibrary toTLauncherLibrary() {
+        return new org.jackhuang.hmcl.game.tlauncher.TLauncherLibrary(artifact, url,
+                downloads == null ? null : downloads.getArtifact(),
+                downloads == null ? null : downloads.getClassifiers(), extract, natives, rules, checksums);
+    }
 }

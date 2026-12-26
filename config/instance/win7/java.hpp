@@ -89,10 +89,12 @@ inline bool probe(Runtime& r,HANDLE cancel){
 inline std::vector<Runtime> candidates(const Package& p,const S& manual,const S& policy){
     std::vector<Runtime> list;std::set<S> seen;
     auto add=[&](S path,S where=L"本机"){
+        if(path.size()>=2 && path.front()==L'"' && path.back()==L'"')path=path.substr(1,path.size()-2);
         if(path.empty()||path.size()>MAX_PATH-1||list.size()>=96)return;
         std::replace(path.begin(),path.end(),L'/',L'\\');
         if(path.size()<3||path[1]!=L':'||path[2]!=L'\\')return;
         if(lower(path.substr(path.find_last_of(L'\\')+1))!=L"java.exe")path+=L"\\bin\\java.exe";
+        if(path.size()>=MAX_PATH)return;
         if(regular(path)&&seen.insert(lower(path)).second)list.push_back({path,L"",L"",L"",where,0});
     };
     auto bundled=[&](){
@@ -116,7 +118,7 @@ inline std::vector<Runtime> candidates(const Package& p,const S& manual,const S&
         }
     }
     S pf=env(L"ProgramFiles");
-    for(auto vendor:{L"Java",L"Microsoft",L"Eclipse Adoptium",L"Amazon Corretto",L"Zulu",L"BellSoft",L"Semeru"}){
+    for(auto vendor:{L"Java",L"Eclipse Foundation",L"AdoptOpenJDK",L"Azul Systems",L"OpenJDK",L"Microsoft",L"Eclipse Adoptium",L"Amazon Corretto",L"Zulu",L"BellSoft",L"Semeru"}){
         S base=pf+L"\\"+vendor+L"\\";WIN32_FIND_DATAW d{};
         HANDLE h=FindFirstFileW((base+L"*").c_str(),&d);
         if(h==INVALID_HANDLE_VALUE)continue;
@@ -127,7 +129,11 @@ inline std::vector<Runtime> candidates(const Package& p,const S& manual,const S&
     }
     std::wistringstream paths(env(L"PATH"));S path;
     while(std::getline(paths,path,L';')&&list.size()<64){
-        if(lower(path).find(L"java")!=S::npos||lower(path).find(L"jdk")!=S::npos||lower(path).find(L"jre")!=S::npos)
+        if(path.size()>=2 && path.front()==L'"' && path.back()==L'"')path=path.substr(1,path.size()-2);
+        while(!path.empty() && (path.back()==L'\\'||path.back()==L'/'))path.pop_back();
+        S dir=lower(path);
+        if(dir.size()>4 && (dir.substr(dir.size()-4)==L"\\bin"||dir.substr(dir.size()-4)==L"/bin"||
+                dir.find(L"java")!=S::npos||dir.find(L"jdk")!=S::npos||dir.find(L"jre")!=S::npos))
             add(path+L"\\java.exe");
     }
     if(policy==L"local")bundled();

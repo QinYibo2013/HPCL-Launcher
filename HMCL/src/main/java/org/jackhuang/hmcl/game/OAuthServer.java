@@ -213,7 +213,7 @@ public final class OAuthServer extends NanoHTTPD implements OAuth.Session {
         @Override
         public String getClientId() {
             String configured = System.getenv("HPCL_MICROSOFT_CLIENT_ID");
-            String id = configured == null ? JarUtils.getAttribute("hmcl.microsoft.auth.id", "") : configured.trim();
+            String id = StringUtils.isBlank(configured) ? JarUtils.getAttribute("hmcl.microsoft.auth.id", "") : configured.trim();
             return id.matches("(?i)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}") ? id : "";
         }
     }

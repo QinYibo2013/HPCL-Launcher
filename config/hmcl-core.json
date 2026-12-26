@@ -11,11 +11,14 @@
     "Client jar recognition",
     "Hardware detection",
     "TLS trust checks",
-    "Task termination handling"
+    "Task termination handling",
+    "Manifest, patch and instance ID parsing in DefaultGameRepository",
+    "WebURL transport for network requests and Microsoft service",
+    "File encoding detection and safe writes"
   ],
   "deferred": [
-    "GameInstance, repository and loader API migration",
-    "WebURL and DownloadCandidates migration",
+    "Full GameInstance repository lifecycle, loader installation and legacy Version consumers",
+    "DownloadCandidates and remaining URI callers",
     "Microsoft and external authentication integration",
     "UI, brand and update provider are intentionally local"
   ],

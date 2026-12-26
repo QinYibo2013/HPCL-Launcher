@@ -172,12 +172,13 @@ struct Package {
     }
 };
 inline void cancelled(HANDLE cancel){if(WaitForSingleObject(cancel,0)==WAIT_OBJECT_0)fail(L"已取消",ERROR_CANCELLED);}
-template<class Progress> void prepare(Package& p,HANDLE cancel,Progress progress){
+template<class Progress> void prepare(Package& p,HANDLE cancel,bool runtimeOnly,Progress progress){
     Handle lock(CreateFileW((p.root+L"\\.lock").c_str(),GENERIC_WRITE,0,nullptr,OPEN_ALWAYS,
                            FILE_FLAG_OPEN_REPARSE_POINT|FILE_FLAG_DELETE_ON_CLOSE,nullptr));
     if(lock.h==INVALID_HANDLE_VALUE)fail(L"此实例正在释放，或缓存不可写",GetLastError());
     U64 needed=0,total=0,done=0;
     for(auto& e:p.entries){
+        if((e.name.rfind(L"runtime\\",0)==0)!=runtimeOnly)continue;
         S name=p.root+L"\\"+e.name;
         if(name.size()+8>=MAX_PATH)fail(L"Java 文件路径过长，请缩短目录");
         for(auto i=name.find(L'\\',p.root.size()+1);i!=S::npos;i=name.find(L'\\',i+1))directory(name.substr(0,i));
@@ -192,6 +193,7 @@ template<class Progress> void prepare(Package& p,HANDLE cancel,Progress progress
     Bytes block(256*1024);
     int last=-1;
     for(auto& e:p.entries){
+        if((e.name.rfind(L"runtime\\",0)==0)!=runtimeOnly)continue;
         cancelled(cancel);
         S dest=p.root+L"\\"+e.name;
         bool cached=GetFileAttributesW(dest.c_str())!=INVALID_FILE_ATTRIBUTES;

@@ -21,7 +21,6 @@ import com.google.gson.JsonParseException;
 import org.jackhuang.hmcl.download.MaintainTask;
 import org.jackhuang.hmcl.download.game.VersionJsonSaveTask;
 import org.jackhuang.hmcl.event.*;
-import org.jackhuang.hmcl.game.tlauncher.TLauncherVersion;
 import org.jackhuang.hmcl.addon.mod.ModManager;
 import org.jackhuang.hmcl.modpack.ModpackConfiguration;
 import org.jackhuang.hmcl.task.Task;
@@ -166,20 +165,13 @@ public class DefaultGameRepository implements GameRepository {
 
     public Version readVersionJson(Path file) throws IOException, JsonParseException {
         String jsonText = Files.readString(file);
-        try {
-            // Try TLauncher version json format
-            return JsonUtils.fromNonNullJson(jsonText, TLauncherVersion.class).toVersion();
-        } catch (JsonParseException ignored) {
-        }
-
-        try {
-            // Try official version json format
+        var json = com.google.gson.JsonParser.parseString(jsonText).getAsJsonObject();
+        // Old standalone patch files can contain their own patch metadata.
+        if (json.has("priority") || json.has("version")) {
+            GameInstanceManifest.fromJson(json, false);
             return JsonUtils.fromNonNullJson(jsonText, Version.class);
-        } catch (JsonParseException ignored) {
         }
-
-        LOG.warning("Cannot parse version json: " + file + "\n" + jsonText);
-        throw new JsonParseException("Version json incorrect");
+        return Version.fromManifest(GameInstanceManifest.fromJson(json, false));
     }
 
     @Override

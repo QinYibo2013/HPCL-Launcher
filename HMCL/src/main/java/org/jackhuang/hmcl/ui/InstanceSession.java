@@ -46,11 +46,15 @@ public final class InstanceSession {
         stage.setTitle(TITLE);
         stage.setResizable(false);
         Path icon = Metadata.CURRENT_DIRECTORY.resolve("icon.png");
-        if (Files.isRegularFile(icon)) stage.getIcons().add(new javafx.scene.image.Image(icon.toUri().toString()));
+        if (Files.isRegularFile(icon)) stage.getIcons().setAll(new javafx.scene.image.Image(icon.toUri().toString()));
         stage.setOnCloseRequest(e -> Platform.exit());
         stage.show();
         GameDirectoryManager.registerVersionsListener(repo -> Platform.runLater(() -> {
             if (repo != GameDirectoryManager.getSelectedRepository() || !repo.isLoaded() || !STARTED.compareAndSet(false,true)) return;
+            if (!org.jackhuang.hmcl.game.GameInstanceID.isValid(TITLE)) {
+                error("无效的实例名称，请重新打包。");
+                return;
+            }
             if (repo.hasVersion(TITLE)) {
                 launch(repo);
                 return;

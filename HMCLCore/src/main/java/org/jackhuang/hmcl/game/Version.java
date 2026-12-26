@@ -509,4 +509,51 @@ public class Version implements Comparable<Version>, Validation {
             }
     }
 
+    // Keep the existing UI and installer API while the repository reads 3.17 manifests.
+    static Version fromManifest(GameInstanceManifest m) {
+        Version result = new Version(false, m.id().id(), null, null,
+                m.minecraftArguments(),
+                m.arguments(),
+                m.mainClass(),
+                m.inheritsFrom() == null ? null : m.inheritsFrom().id(),
+                m.jar() == null ? null : m.jar().id(),
+                m.assetIndex(),
+                m.assets(),
+                m.complianceLevel(),
+                m.javaVersion(),
+                m.libraries(),
+                m.compatibilityRules(),
+                m.downloads(),
+                m.logging(),
+                m.type(),
+                m.time(),
+                m.releaseTime(),
+                m.minimumLauncherVersion(),
+                m.hidden(), m.root(),
+                m.patches() == null ? null : m.patches().stream().map(Version::fromPatch).toList());
+        result.validate();
+        return result;
+    }
+
+    private static Version fromPatch(GameInstancePatch m) {
+        return new Version(false, m.id(), m.version(), m.priority(),
+                m.minecraftArguments(),
+                m.arguments(),
+                m.mainClass(),
+                m.inheritsFrom() == null ? null : m.inheritsFrom().id(),
+                m.jar() == null ? null : m.jar().id(),
+                m.assetIndex(),
+                m.assets(),
+                m.complianceLevel(),
+                m.javaVersion(),
+                m.libraries(),
+                m.compatibilityRules(),
+                m.downloads(),
+                m.logging(),
+                m.type(),
+                m.time(),
+                m.releaseTime(),
+                m.minimumLauncherVersion(),
+                m.hidden(), null, null);
+    }
 }

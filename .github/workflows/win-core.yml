@@ -1,0 +1,62 @@
+name: HPCL Windows compatibility JAR
+on:
+  push:
+    branches: [win-core]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.repository == 'QinYibo2013/HPCL-Launcher' && github.ref == 'refs/heads/win-core'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '21'
+          java-package: jdk+fx
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Install Windows cross compiler
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y g++-mingw-w64-x86-64-posix cmake ninja-build
+      - name: Build with the approved public application registration
+        env:
+          HPCL_BUILD_MICROSOFT_CLIENT_ID: ${{ secrets.HPCL_BUILD_MICROSOFT_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          # Only the public application identifier from HPCL's pinned registration.
+          if [[ -z "$HPCL_BUILD_MICROSOFT_CLIENT_ID" ]]; then
+            HPCL_BUILD_MICROSOFT_CLIENT_ID=$(curl -fsSL --retry 2 'https://raw.githubusercontent.com/QinYibo2013/HPCL-Launcher/b542ba33adfe2578cec11f64e6ec5cfc11614578/config/review-app-id.txt' | tr -d '\r\n')
+          fi
+          if ! [[ "$HPCL_BUILD_MICROSOFT_CLIENT_ID" =~ ^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$ ]]; then
+            echo '::error::缺少有效的 HPCL 微软公共客户端 ID'
+            exit 1
+          fi
+          echo "::add-mask::$HPCL_BUILD_MICROSOFT_CLIENT_ID"
+          export HPCL_BUILD_MICROSOFT_CLIENT_ID
+          ./gradlew :HMCL:shadowJar -PbuildCompat=true --no-daemon --console=plain
+          python3 - <<'PY'
+          import glob, os, zipfile
+          jar, = glob.glob('HMCL/build/libs/HPCL-*.jar')
+          with zipfile.ZipFile(jar) as z:
+              props = z.read('assets/hmcl.properties').decode().splitlines()
+              if 'hmcl.microsoft.auth.id=' + os.environ['HPCL_BUILD_MICROSOFT_CLIENT_ID'] not in props:
+                  raise SystemExit('Microsoft client ID packaging failed')
+              for p in ('assets/hpcl-compat.exe','assets/instance-bootstrap.exe'):
+                  with z.open(p) as f:
+                      assert f.read(2)==b'MZ'
+              for c in ('game/GameInstanceManifest','ui/InstanceSession','ui/export/ExeIcon'):
+                  z.getinfo('org/jackhuang/hmcl/'+c+'.class')
+              print('Client ID, instance API and Windows entry points present:',jar,os.stat(jar).st_size)
+          PY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: HPCL-win-core
+          path: HMCL/build/libs/HPCL-*.jar
+          if-no-files-found: error
+          archive: false
