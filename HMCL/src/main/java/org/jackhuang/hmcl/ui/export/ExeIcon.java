@@ -50,6 +50,15 @@ final class ExeIcon {
         }
     }
 
+    /// Import HPCL's generated instance icon when there is no custom file on disk.
+    static ExeIcon fromPixels(int width, int height, int[] pixels, boolean crop) throws IOException {
+        var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        image.setRGB(0, 0, width, height, pixels, 0, width);
+        var bytes = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", bytes);
+        return new ExeIcon(new ByteArrayInputStream(bytes.toByteArray()), crop);
+    }
+
     /// Pick the highest resolution ICO entry, supporting PNG and indexed or true-colour DIBs.
     private static BufferedImage decode(byte[] data) throws IOException {
         var b = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);

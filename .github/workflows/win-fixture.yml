@@ -1,0 +1,28 @@
+name: Windows fixture
+on:
+  push:
+    branches: [build]
+    paths: ['config/instance/win7/smoke.py', '.github/workflows/win-fixture.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  compat-window:
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          name: compatibility-bootstrap
+          run-id: 51898977739
+          github-token: ${{ github.token }}
+          path: native
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '21'
+          java-package: 'jdk+fx'
+      - name: Verify embedded Java launch and Unicode paths
+        run: python config/instance/win7/smoke.py native/icon-test/hpcl-compat.exe --direct

@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 
+sys.stdout.reconfigure(encoding='utf-8')
 ui = c.WinDLL('user32', use_last_error=True)
 ui.FindWindowW.restype = w.HWND
 ui.FindWindowW.argtypes = [w.LPCWSTR, w.LPCWSTR]
@@ -123,11 +124,13 @@ public class Probe {
             ui.PostMessageW(window,0x111,1,0)
             for _ in range(300):
                 if proc.poll() is not None: break
+                if ui.FindWindowW('#32770',name) and ui.GetDlgItem(window,114) and ui.IsWindowVisible(w.HWND(ui.GetDlgItem(window,114))): break
                 time.sleep(.2)
             if proc.poll() is None or not result.exists():
                 buf=c.create_unicode_buffer(256)
                 ui.GetWindowTextW(ui.GetDlgItem(window,109),buf,len(buf))
                 print('Native status',buf.value)
+                subprocess.run(['powershell','-NoProfile','-Command','Get-Process java,javaw -ErrorAction SilentlyContinue | Select ProcessName,MainWindowTitle; if (Get-Process java -ErrorAction SilentlyContinue) { jps -l }'])
                 cache = Path(os.environ['LOCALAPPDATA']) / 'HPCL' / 'Compat'
                 for log in cache.rglob('*.log'):
                     print(log.name)

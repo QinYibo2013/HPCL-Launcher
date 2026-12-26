@@ -260,11 +260,21 @@ public final class InstanceExecutable {
                 preview.setImage(null);
                 pending.set(true);
                 validation.setText("");
-                if (kind != 0 && file == null) {
+                if (kind == 2 && file == null) {
                     validation.setText(kind == 1 ? "实例未设置本地图标，请选择图片或恢复默认。" : "请选择图标文件。");
                     return;
                 }
+                @Nullable javafx.scene.image.Image fallback = kind == 1 && file == null ? repository.getVersionIconImage(version) : null;
+                int width = fallback == null ? 0 : (int)fallback.getWidth();
+                int height = fallback == null ? 0 : (int)fallback.getHeight();
+                int[] pixels = new int[width * height];
+                if (fallback != null && fallback.getPixelReader() != null)
+                    fallback.getPixelReader().getPixels(0,0,width,height,javafx.scene.image.PixelFormat.getIntArgbInstance(),pixels,0,width);
                 java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                    if (fallback != null) {
+                        try { return ExeIcon.fromPixels(width,height,pixels,cropValue); }
+                        catch (IOException e) { throw new UncheckedIOException(e); }
+                    }
                     try {
                         if (kind == 0) {
                             try (var in = Objects.requireNonNull(ExeIcon.class.getResourceAsStream("/assets/default-game.ico"))) {
