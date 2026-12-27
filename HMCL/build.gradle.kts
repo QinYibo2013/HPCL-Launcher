@@ -248,7 +248,34 @@ tasks.shadowJar {
     }
 }
 
+val compatBuildDir = layout.buildDirectory.dir("win7-bootstrap")
+val compileCompat by tasks.registering(Exec::class) {
+    val source = rootProject.file("config/instance/win7")
+    inputs.dir(source)
+    inputs.file(rootProject.file("config/launcher/HPCL.ico"))
+    outputs.file(compatBuildDir.map { it.file("hpcl-compat.exe") })
+    outputs.file(compatBuildDir.map { it.file("imports.txt") })
+    commandLine("python3", source.resolve("build.py"), compatBuildDir.get().asFile)
+}
+val prebuiltCompat = providers.gradleProperty("hpclCompatExe")
+val buildCompat = providers.gradleProperty("buildCompat").orNull == "true"
+
 tasks.processResources {
+    from(rootProject.file("config/launcher/HPCL.ico")) {
+        into("assets")
+        rename { "default-game.ico" }
+    }
+    if (buildCompat) {
+        dependsOn(compileCompat)
+        from(compatBuildDir.map { it.file("hpcl-compat.exe") }) { into("assets") }
+    } else if (prebuiltCompat.isPresent) {
+        val binary = rootProject.file(prebuiltCompat.get())
+        require(binary.isFile) { "Missing prebuilt Windows compatibility launcher" }
+        from(binary) {
+            into("assets")
+            rename { "hpcl-compat.exe" }
+        }
+    }
     dependsOn(createPropertiesFile)
     dependsOn(upsideDownTranslate)
     dependsOn(createLocaleNamesResourceBundle)

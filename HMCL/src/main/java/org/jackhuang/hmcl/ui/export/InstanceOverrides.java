@@ -1,3 +1,20 @@
+/*
+ * Hello Minecraft! Launcher
+ * Copyright (C) 2026  huangyuhui <huanghongxun2008@126.com> and contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 package org.jackhuang.hmcl.ui.export;
 
 import com.google.gson.JsonElement;
@@ -82,8 +99,13 @@ final class InstanceOverrides {
     /// Adds overrides to the temporary pack without modifying game files.
     static void add(Path pack, Path versionRoot, Path game, boolean settings, @Nullable Path world,
                     InstanceExecutable.Contents contents) throws IOException {
+        add(pack,versionRoot,game,settings,world,contents,true);
+    }
+
+    static void add(Path pack, Path versionRoot, Path game, boolean settings, @Nullable Path world,
+                    InstanceExecutable.Contents contents, boolean downloads) throws IOException {
         Path index = versionRoot.resolve("modrinth.index.json");
-        boolean hasIndex = Files.isRegularFile(index, LinkOption.NOFOLLOW_LINKS);
+        boolean hasIndex = downloads && Files.isRegularFile(index, LinkOption.NOFOLLOW_LINKS);
         boolean hasScreenshots = contents.files().stream().anyMatch(path -> path.startsWith("screenshots/"));
         boolean hasOverrides = settings || world != null || contents.sodium() || contents.servers() || hasScreenshots;
         if (!hasIndex && !hasOverrides) return;

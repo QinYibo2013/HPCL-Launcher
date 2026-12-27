@@ -1,3 +1,20 @@
+/*
+ * Hello Minecraft! Launcher
+ * Copyright (C) 2026  huangyuhui <huanghongxun2008@126.com> and contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 package org.jackhuang.hmcl.ui.export;
 
 import com.jfoenix.controls.*;
@@ -16,7 +33,6 @@ import javafx.scene.layout.Priority;
 import org.jackhuang.hmcl.ui.construct.MessageDialogPane.MessageType;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
-import javafx.stage.DirectoryChooser;
 import org.jackhuang.hmcl.Metadata;
 import org.jackhuang.hmcl.game.HMCLGameRepository;
 import org.jackhuang.hmcl.modpack.ModpackExportInfo;
@@ -75,14 +91,20 @@ public final class InstanceExecutable {
         private final JFXCheckBox sodium = new JFXCheckBox("Sodium 性能设置");
         private final JFXCheckBox settings = new JFXCheckBox("显示与声音设置");
         private final JFXCheckBox save = new JFXCheckBox("单人游戏存档（导出 ZIP）");
-        private final JFXCheckBox bundle = new JFXCheckBox("内置 Windows 便携 Java");
+        private final JFXCheckBox bundle = new JFXCheckBox("在包内添加对应版本的 Java");
+        /// Immutable, metadata-free icon snapshot captured before the export starts.
+        private @Nullable ExeIcon exeIcon;
+        /// Ignore obsolete preview results.
+        private int previewGeneration;
         private final JFXCheckBox permission = new JFXCheckBox("我已检查所选内容，确认可以分享");
-        private final JFXComboBox<String> policy = new JFXComboBox<>();
+        /// Packaging is independent from Java selection and never resets the form.
+        private final JFXComboBox<String> mode = new JFXComboBox<>();
         /// World choices stay within the first recognized saves directory.
         private final JFXComboBox<String> world = new JFXComboBox<>();
         /// Parent directory of the displayed worlds, if any.
         private @Nullable Path saves;
-        private final JFXTextField runtime = new JFXTextField();
+        private @Nullable PortableJava portable;
+        private volatile int request;
         private final JFXTextField location = new JFXTextField();
 
         private @Nullable Path selectedOutput;
@@ -92,12 +114,14 @@ public final class InstanceExecutable {
             this.version = version;
             this.launcher = launcher;
             name.setText(version);
-            policy.getItems().setAll("优先包内 Java", "每次询问", "优先本机 Java");
-            policy.getSelectionModel().selectFirst();
+            mode.getItems().setAll("标准模式（Go，打开 HPCL）", "Windows 兼容模式（独立直启）");
+            mode.getSelectionModel().select(1);
+            mode.setAccessibleText("EXE 打包模式");
             location.setText(Path.of(System.getProperty("user.home"), version + ".exe").toString());
         }
 
         @Override public void start(SettingsMap map) { }
+
         @Override public boolean cancel() { return true; }
 
         @Override
@@ -130,14 +154,17 @@ public final class InstanceExecutable {
             var analyzer = org.jackhuang.hmcl.download.LibraryAnalyzer.analyze(
                     repository.getResolvedPreservingPatchesVersion(version), minecraft);
             List<String> components = new ArrayList<>(List.of("Minecraft " + minecraft));
-            for (var mark : analyzer) if (!mark.getLibraryId().equals("game"))
-                components.add(switch (mark.getLibraryId()) {
+            for (var mark : analyzer) {
+                if (mark.getLibraryId().equals("game")) continue;
+                String component = switch (mark.getLibraryId()) {
                     case "fabric" -> "Fabric";
                     case "quilt" -> "Quilt";
                     case "forge" -> "Forge";
                     case "neoforge" -> "NeoForge";
                     default -> mark.getLibraryId();
-                } + " " + mark.getLibraryVersion());
+                };
+                components.add(component + " " + mark.getLibraryVersion());
+            }
             JFXCheckBox base = new JFXCheckBox("游戏本体    " + String.join(" · ", components));
             base.setSelected(true);
             base.setDisable(true);
@@ -175,11 +202,51 @@ public final class InstanceExecutable {
                     indent(sodium), fileGroup(game, "资源包", "resourcepacks", ".zip"),
                     fileGroup(game, "光影包", "shaderpacks", ".zip"),
                     fileGroup(game, "截图", "screenshots", ".png"), save, indent(worldRow), servers);
-            var runtimeRow = directoryRow(runtime, "选择 Windows 便携 Java 目录", null);
+            Label runtimeRow = new Label();
+            runtimeRow.setWrapText(true);
+            Label javaHint = new Label("自动添加适合当前游戏版本的 Java 运行环境，使目标电脑无需额外安装 Java。启用后将增加导出文件体积。");
+            javaHint.setWrapText(true);
+            var waiting = new javafx.beans.property.SimpleBooleanProperty();
+            bundle.selectedProperty().addListener((o, before, enabled) -> {
+                int ticket = ++request;
+                portable = null;
+                waiting.set(enabled);
+                if (!enabled) return;
+                runtimeRow.setText("正在检查 Windows x64 便携 Java…");
+                java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                    try {
+                        int major = CompatPackage.requiredJava(repository, version, minecraft);
+                        return PortableJava.find(major,
+                            msg -> javafx.application.Platform.runLater(() -> {
+                                if (ticket == request) runtimeRow.setText(msg);
+                            }), () -> ticket != request);
+                    } catch (Exception ex) {
+                        throw new java.util.concurrent.CompletionException(ex);
+                    }
+                }).whenCompleteAsync((result, failure) -> {
+                    if (ticket != request) return;
+                    if (failure != null) {
+                        runtimeRow.setText("无法准备便携 Java，取消勾选后可重试。" + failure.getCause().getMessage());
+                        return;
+                    }
+                    portable = result;
+                    runtimeRow.setText("Temurin Java " + result.major() + "（Windows x64），预计增加约 "
+                            + ((result.bytes() + 1048575) >> 20) + " MiB（压缩前）");
+                    waiting.set(false);
+                }, javafx.application.Platform::runLater);
+            });
             runtimeRow.visibleProperty().bind(bundle.selectedProperty());
             runtimeRow.managedProperty().bind(runtimeRow.visibleProperty());
+            Label hint = new Label("使用原生 Windows 启动程序，提高对 Windows 7 等旧版系统的兼容性。实际游戏兼容性仍取决于 Java、Minecraft、模组及显卡驱动。");
+            hint.setWrapText(true);
+            Label argumentHint = new Label("兼容模式仅传递可共享的内存、GC、窗口尺寸和全屏选项。含其他参数的整组设置将省略。仅本地用户名直启，不使用 HPCL 或 JavaFX。需要已安装完整游戏和 Windows x64 依赖；缺失时请先补全。请仅在有权使用与复制游戏文件时制作个人副本。");
+            argumentHint.setWrapText(true);
+            argumentHint.visibleProperty().bind(hint.visibleProperty());
+            argumentHint.managedProperty().bind(hint.visibleProperty());
+            hint.visibleProperty().bind(mode.getSelectionModel().selectedIndexProperty().isEqualTo(1));
+            hint.managedProperty().bind(hint.visibleProperty());
             PCLCollapsibleCard advanced = new PCLCollapsibleCard("高级选项", new VBox(10,
-                    new Label("游戏 Java 启动策略"), policy, bundle, runtimeRow));
+                    bundle, javaHint, runtimeRow));
             advanced.setSwapped(true, false);
             JFXButton browse = new JFXButton("浏览…");
             browse.setOnAction(event -> {
@@ -192,15 +259,98 @@ public final class InstanceExecutable {
                 @Nullable File chosen = chooser.showSaveDialog(Controllers.getStage());
                 if (chosen != null) location.setText(chosen.getAbsolutePath());
             });
-            var needsPermission = count.greaterThan(0).or(servers.selectedProperty())
+            var needsPermission = mode.getSelectionModel().selectedIndexProperty().isEqualTo(1).or(count.greaterThan(0)).or(servers.selectedProperty())
                     .or(bundle.selectedProperty()).or(save.selectedProperty());
+            mode.valueProperty().addListener((o, old, value) -> {
+                permission.setSelected(false);
+                permission.setText(mode.getSelectionModel().getSelectedIndex() == 1 ?
+                        "我有权复制所选游戏和依赖，仅供个人使用，不公开分发" : "我已检查所选内容，确认可以分享");
+            });
+            permission.setText("我有权复制所选游戏和依赖，仅供个人使用，不公开分发");
             permission.visibleProperty().bind(needsPermission);
             permission.managedProperty().bind(needsPermission);
             var confirmRequired = needsPermission.and(permission.selectedProperty().not());
             next.disableProperty().bind(confirmRequired);
             confirmRequired.addListener((observable, old, required) ->
                     validation.setText(required ? "请在输出位置下方确认所选内容可分享。" : ""));
-            VBox content = new VBox(12, PCLTheme.createFlowCard("基本信息", identity), PCLTheme.createFlowCard("导出内容列表", choices), advanced,
+            var iconMode = new JFXComboBox<String>();
+            iconMode.getItems().setAll("使用默认 HPCL 图标", "使用当前游戏实例图标", "选择本地自定义图片");
+            iconMode.getSelectionModel().selectFirst();
+            var crop = new JFXCheckBox("居中裁剪（不选则透明填充）");
+            var preview = new javafx.scene.image.ImageView();
+            preview.setFitWidth(48);
+            preview.setFitHeight(48);
+            var chooseIcon = new JFXButton("选择图片…");
+            var resetIcon = new JFXButton("恢复默认");
+            var chosen = new javafx.beans.property.SimpleObjectProperty<Path>();
+            var pending = new javafx.beans.property.SimpleBooleanProperty();
+            next.disableProperty().unbind();
+            next.disableProperty().bind(confirmRequired.or(pending).or(waiting));
+            Runnable refresh = () -> {
+                boolean cropValue = crop.isSelected();
+                int generation = ++previewGeneration;
+                int kind = iconMode.getSelectionModel().getSelectedIndex();
+                @Nullable Path file = kind == 1 ? repository.getVersionIconFile(version).orElse(null) : chosen.get();
+                exeIcon = null;
+                preview.setImage(null);
+                pending.set(true);
+                validation.setText("");
+                if (kind == 2 && file == null) {
+                    validation.setText(kind == 1 ? "实例未设置本地图标，请选择图片或恢复默认。" : "请选择图标文件。");
+                    return;
+                }
+                @Nullable javafx.scene.image.Image fallback = kind == 1 && file == null ? repository.getVersionIconImage(version) : null;
+                int width = fallback == null ? 0 : (int)fallback.getWidth();
+                int height = fallback == null ? 0 : (int)fallback.getHeight();
+                int[] pixels = new int[width * height];
+                if (fallback != null && fallback.getPixelReader() != null)
+                    fallback.getPixelReader().getPixels(0,0,width,height,javafx.scene.image.PixelFormat.getIntArgbInstance(),pixels,0,width);
+                java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                    if (fallback != null) {
+                        try { return ExeIcon.fromPixels(width,height,pixels,cropValue); }
+                        catch (IOException e) { throw new UncheckedIOException(e); }
+                    }
+                    try {
+                        if (kind == 0) {
+                            try (var in = Objects.requireNonNull(ExeIcon.class.getResourceAsStream("/assets/default-game.ico"))) {
+                                return new ExeIcon(in, false);
+                            }
+                        }
+                        return new ExeIcon(Objects.requireNonNull(file), cropValue);
+                    } catch (IOException ex) { throw new UncheckedIOException(ex); }
+                }).whenCompleteAsync((image, error) -> {
+                    if (generation != previewGeneration) return;
+                    if (error != null) {
+                        validation.setText("无法读取图标，请选择其他图片。");
+                        return;
+                    }
+                    preview.setImage(new javafx.scene.image.Image(new ByteArrayInputStream(image.frames[4])));
+                    exeIcon = image;
+                    pending.set(false);
+                }, javafx.application.Platform::runLater);
+            };
+            iconMode.setOnAction(event -> refresh.run());
+            crop.setOnAction(event -> refresh.run());
+            resetIcon.setOnAction(event -> {
+                crop.setSelected(false);
+                iconMode.getSelectionModel().selectFirst();
+                refresh.run();
+            });
+            chooseIcon.setOnAction(event -> {
+                FileChooser picker = new FileChooser();
+                picker.getExtensionFilters().add(new FileChooser.ExtensionFilter("图片", "*.png","*.jpg","*.jpeg","*.bmp","*.ico","*.PNG","*.JPG","*.JPEG","*.BMP","*.ICO"));
+                @Nullable File selected = picker.showOpenDialog(Controllers.getStage());
+                if (selected != null) {
+                    chosen.set(selected.toPath());
+                    iconMode.getSelectionModel().select(2);
+                    refresh.run();
+                }
+            });
+            refresh.run();
+            var icons = new javafx.scene.layout.FlowPane(10,8,preview,iconMode,chooseIcon,resetIcon,crop);
+            VBox content = new VBox(12, PCLTheme.createFlowCard("基本信息", identity), PCLTheme.createFlowCard("导出内容列表", choices),
+                    PCLTheme.createFlowCard("EXE 打包模式", mode, hint, argumentHint),
+                    PCLTheme.createFlowCard("自定义 EXE 图标", icons), advanced,
                     PCLTheme.createFlowCard("输出位置", pathRow(location, browse), permission));
             content.setPadding(new Insets(16, 22, 14, 22));
             next.setOnAction(event -> {
@@ -211,8 +361,10 @@ public final class InstanceExecutable {
                         String packVersion = release.getText().strip();
                         if (packVersion.isEmpty() || packVersion.length() > 64 || packVersion.chars().anyMatch(Character::isISOControl))
                             throw new IllegalArgumentException("请输入有效的整合包版本");
-                        if (bundle.isSelected() && !validRuntime(runtime.getText()))
-                            throw new IllegalArgumentException("请选择有效的 Windows Java 目录");
+                        if (mode.getSelectionModel().getSelectedIndex() < 0)
+                            throw new IllegalArgumentException("请选择 EXE 打包模式");
+                        if (bundle.isSelected() && portable == null)
+                            throw new IllegalArgumentException("请等待便携 Java 准备完成");
                         if (save.isSelected() && (saves == null || world.getValue() == null))
                             throw new IllegalArgumentException("请从列表中选择一个单人存档");
                         Path output = Path.of(location.getText().trim()).toAbsolutePath().normalize();
@@ -287,14 +439,19 @@ public final class InstanceExecutable {
             files.forEach((key, box) -> { if (box.isSelected()) selected.add(key); });
             var contents = new Contents(name.getText().strip(), release.getText().strip(), Set.copyOf(selected),
                     sodium.isSelected(), servers.isSelected());
-            @Nullable Path javaDir = bundle.isSelected() ? Path.of(runtime.getText().trim()) : null;
+            @Nullable PortableJava javaDir = bundle.isSelected() ? Objects.requireNonNull(portable) : null;
             @Nullable Path worldDir = save.isSelected() ? Objects.requireNonNull(saves).resolve(
                     Objects.requireNonNull(world.getValue())) : null;
             Path output = Objects.requireNonNull(selectedOutput);
-            String strategy = List.of("bundled", "ask", "local").get(policy.getSelectionModel().getSelectedIndex());
+            String strategy = javaDir == null ? "local" : "bundled";
             boolean includeSettings = settings.isSelected();
+            boolean compat = switch (mode.getSelectionModel().getSelectedIndex()) {
+                case 0 -> false;
+                case 1 -> true;
+                default -> throw new IllegalStateException("请选择 EXE 打包模式");
+            };
             javafx.application.Platform.runLater(() -> startExport(repository, version, launcher, contents,
-                    javaDir, strategy, includeSettings, worldDir, output));
+                    javaDir, strategy, includeSettings, worldDir, output, compat, Objects.requireNonNull(exeIcon)));
             return null;
         }
     }
@@ -309,7 +466,7 @@ public final class InstanceExecutable {
         return box;
     }
 
-    private static boolean safeName(String name) {
+    static boolean safeName(String name) {
         return !name.isBlank() && !name.endsWith(".") && !name.endsWith(" ")
                 && !name.matches("(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])([.].*)?")
                 && name.chars().noneMatch(c -> c < 32 || "<>:\"/\\|?*".indexOf(c) >= 0);
@@ -347,35 +504,6 @@ public final class InstanceExecutable {
                 + detail;
     }
 
-    private static boolean isDirectory(String text) {
-        try {
-            return !text.isBlank() && Files.isDirectory(Path.of(text.trim()));
-        } catch (InvalidPathException error) {
-            return false;
-        }
-    }
-
-    private static boolean validRuntime(String text) {
-        if (!isDirectory(text)) return false;
-        Path dir = Path.of(text.trim());
-        return Files.isDirectory(dir.resolve("bin"), LinkOption.NOFOLLOW_LINKS)
-                && Files.isRegularFile(dir.resolve("bin/java.exe"), LinkOption.NOFOLLOW_LINKS)
-                && Files.isRegularFile(dir.resolve("release"), LinkOption.NOFOLLOW_LINKS);
-    }
-
-    private static HBox directoryRow(JFXTextField field, String title, @Nullable Path initial) {
-        field.setPromptText("选择或输入目录");
-        JFXButton button = new JFXButton("浏览…");
-        button.setOnAction(event -> {
-            DirectoryChooser chooser = new DirectoryChooser();
-            chooser.setTitle(title);
-            if (initial != null && Files.isDirectory(initial)) chooser.setInitialDirectory(initial.toFile());
-            @Nullable File selected = chooser.showDialog(Controllers.getStage());
-            if (selected != null) field.setText(selected.getAbsolutePath());
-        });
-        return pathRow(field, button);
-    }
-
     private static HBox pathRow(JFXTextField field, JFXButton button) {
         HBox.setHgrow(field, Priority.ALWAYS);
         HBox row = new HBox(8, field, button);
@@ -399,9 +527,9 @@ public final class InstanceExecutable {
 
     /// Uses the same task progress and message surfaces as other version management operations.
     private static void startExport(HMCLGameRepository repository, String version, Path launcher,
-                                    Contents contents, @Nullable Path runtime, String strategy,
-                                    boolean includeSettings, @Nullable Path world, Path output) {
-        Controllers.taskDialog(Task.runAsync(() -> export(repository, version, launcher, contents, runtime, strategy, includeSettings, world, output))
+                                    Contents contents, @Nullable PortableJava runtime, String strategy,
+                                    boolean includeSettings, @Nullable Path world, Path output, boolean compat, ExeIcon icon) {
+        Controllers.taskDialog(Task.runAsync(() -> export(repository, version, launcher, contents, runtime, strategy, includeSettings, world, output, compat, icon))
                 .whenComplete(org.jackhuang.hmcl.task.Schedulers.javafx(), error -> {
                     if (error == null) {
                         Controllers.dialog(output + "\n" + output.toFile().length() + " B", "实例导出完成", MessageType.SUCCESS);
@@ -413,11 +541,11 @@ public final class InstanceExecutable {
 
     /// Whitelists individual top-level content files and delegates dependency resolution to the pack exporter.
     private static void export(HMCLGameRepository repository, String version, Path launcher,
-                               Contents contents, @Nullable Path runtime, String strategy, boolean includeSettings, @Nullable Path world, Path output) throws Exception {
+                               Contents contents, @Nullable PortableJava javaPack, String strategy, boolean includeSettings, @Nullable Path world, Path output, boolean compat, ExeIcon icon) throws Exception {
         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
         var analyzer = org.jackhuang.hmcl.download.LibraryAnalyzer.analyze(
                 repository.getResolvedPreservingPatchesVersion(version), repository.getGameVersion(version).orElse(null));
-        for (var component : analyzer) {
+        if (!compat) for (var component : analyzer) {
             if (!Set.of("game", "forge", "neoforge", "fabric", "quilt").contains(component.getLibraryId()))
                 throw new IOException("Modrinth 清单无法重建此组件：" + component.getLibraryId());
         }
@@ -438,13 +566,29 @@ public final class InstanceExecutable {
         }
         ModpackExportInfo info = new ModpackExportInfo().setName(contents.name()).setVersion(contents.release()).setWhitelist(allowed);
         Path pack = Files.createTempFile("hpcl-instance-", ".mrpack");
+        Path runtime = null;
         try {
-            new ModrinthModpackExportTask(repository, version, info, pack).execute();
-            InstanceOverrides.add(pack, repository.getVersionRoot(version), root, includeSettings, world, contents);
+            if (javaPack != null) {
+                runtime = Files.createTempDirectory("hpcl-temurin-");
+                javaPack.unpack(runtime);
+            }
+            if (compat) {
+                try (var empty = new ZipOutputStream(Files.newOutputStream(pack))) { empty.finish(); }
+            } else new ModrinthModpackExportTask(repository, version, info, pack).execute();
+            InstanceOverrides.add(pack, repository.getVersionRoot(version), root, includeSettings, world, contents, !compat);
             Path temporary = Files.createTempFile(output.getParent(), ".hpcl-", ".tmp");
             try {
-                if (world == null) write(launcher, pack, runtime, strategy, false, temporary);
-                else writePortableZip(launcher, pack, runtime, strategy, contents.name(), temporary);
+                @Nullable CompatPackage spec = null;
+                if (compat) {
+                    var settings = repository.getEffectiveGameSettings(version);
+                    spec = CompatPackage.describe(repository, version, contents,
+                            settings.getInheritable(org.jackhuang.hmcl.setting.GameSettings::jvmOptionsProperty),
+                            settings.getInheritable(org.jackhuang.hmcl.setting.GameSettings::gameArgumentsProperty),
+                            settings.getInheritable(org.jackhuang.hmcl.setting.GameSettings::maxMemoryProperty));
+                }
+                if (world != null) writePortableZip(launcher, pack, runtime, strategy, contents.name(), temporary, spec, icon);
+                else if (spec != null) spec.write(pack, runtime, strategy, false, temporary, icon);
+                else write(launcher, pack, runtime, strategy, false, temporary, icon);
                 try {
                     Files.createLink(output, temporary);
                 } catch (FileAlreadyExistsException conflict) {
@@ -468,15 +612,22 @@ public final class InstanceExecutable {
             }
         } finally {
             Files.deleteIfExists(pack);
+            if (runtime != null) {
+                try (var paths = Files.walk(runtime)) {
+                    for (var file : paths.sorted(java.util.Comparator.reverseOrder()).toList())
+                        Files.deleteIfExists(file);
+                }
+            }
         }
     }
 
     /// Builds a portable bundle containing a launcher, a human-readable guide and a sibling world copy.
     private static void writePortableZip(Path launcher, Path pack, @Nullable Path runtime,
-                                         String strategy, String name, Path output) throws IOException {
+                                         String strategy, String name, Path output, @Nullable CompatPackage spec, ExeIcon icon) throws IOException {
         Path executable = Files.createTempFile(output.getParent(), ".hpcl-launch-", ".exe");
         try {
-            write(launcher, pack, runtime, strategy, true, executable);
+            if (spec == null) write(launcher, pack, runtime, strategy, true, executable, icon);
+            else spec.write(pack, runtime, strategy, true, executable, icon);
             try (var zip = new ZipOutputStream(new BufferedOutputStream(Files.newOutputStream(output)));
                  var archive = FileSystems.newFileSystem(pack)) {
                 zip.setLevel(Deflater.BEST_SPEED);
@@ -494,8 +645,8 @@ public final class InstanceExecutable {
                 zip.putNextEntry(new ZipEntry("解压和存档说明.txt"));
                 zip.write(("请完整解压后在 Windows x64 上打开 " + name + ".exe。\r\n"
                         + "不要删除与 EXE 同目录的 .minecraft，也不要单独移动 EXE。\r\n"
-                        + ".minecraft/saves 中是随包提供的存档副本。启动器安装后从实例内读取存档；"
-                        + "之后的进度保存在 .minecraft/versions 下。\r\n"
+                        + (spec != null ? "游戏进度保存在 .minecraft/saves。\r\n" : ".minecraft/saves 中是随包提供的存档副本。启动器安装后从实例内读取存档；"
+                        + "之后的进度保存在 .minecraft/versions 下。\r\n")
                         + "macOS Finder 显示隐藏文件：Command + Shift + .\r\n"
                         + "Linux GNOME 文件：Ctrl + H；KDE Dolphin：Alt + .。\r\n")
                         .getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -507,9 +658,11 @@ public final class InstanceExecutable {
     }
 
     /// Appends a fixed-name archive to the native bootstrap. A JAR receives HPCL's normal native launcher prefix.
-    private static void write(Path launcher, Path pack, @Nullable Path runtime, String strategy, boolean portable, Path output) throws IOException {
+    private static void write(Path launcher, Path pack, @Nullable Path runtime, String strategy, boolean portable, Path output, ExeIcon icon) throws IOException {
         try (var raw = new BufferedOutputStream(Files.newOutputStream(output))) {
-            copyResource("/assets/instance-bootstrap.exe", raw);
+            try (var stub = Objects.requireNonNull(ExeIcon.class.getResourceAsStream("/assets/instance-bootstrap.exe"))) {
+                raw.write(icon.apply(stub.readAllBytes()));
+            }
             try (var zip = new ZipOutputStream(raw); var input = new BufferedInputStream(Files.newInputStream(launcher))) {
                 zip.setLevel(Deflater.BEST_SPEED);
                 zip.putNextEntry(new ZipEntry("HPCL.exe"));
@@ -544,6 +697,21 @@ public final class InstanceExecutable {
         try (var java = Files.newInputStream(runtime.resolve("bin/java.exe"))) {
             if (java.read() != 'M' || java.read() != 'Z') throw new IOException("需要 Windows Java");
         }
+        visitRuntime(runtime, (path, file) -> {
+            zip.putNextEntry(new ZipEntry(path));
+            Files.copy(file, zip);
+            zip.closeEntry();
+        });
+    }
+
+    /// Streams only files permitted by both exporters.
+    interface RuntimeVisitor {
+        /// Receives a slash-separated relative path and its source.
+        void accept(String name, Path file) throws IOException;
+    }
+
+    /// Shares the original distribution and licence allowlist.
+    static void visitRuntime(Path runtime, RuntimeVisitor visitor) throws IOException {
         try (var paths = Files.walk(runtime)) {
             var iterator = paths.iterator();
             long size = 0;
@@ -554,16 +722,14 @@ public final class InstanceExecutable {
                 Path relative = runtime.relativize(file);
                 String top = relative.getName(0).toString();
                 if (!Set.of("bin", "lib", "conf", "legal", "jre", "release", "LICENSE", "NOTICE",
-                        "DISCLAIMER", "ASSEMBLY_EXCEPTION", "THIRD_PARTY_README").contains(top)
+                        "jmods", "include", "man", "demo", "sample", "DISCLAIMER", "ASSEMBLY_EXCEPTION", "THIRD_PARTY_README").contains(top)
                         && !(relative.getNameCount() == 1 && top.toLowerCase(Locale.ROOT)
                         .matches("(license|notice|readme|third.party.*|copying|disclaimer)([.].*)?"))) continue;
                 long length = Files.size(file);
                 size += length;
                 if (++entries > 19000 || size > 1L << 30 || length > 1L << 30)
                     throw new IOException("Java 目录过大");
-                zip.putNextEntry(new ZipEntry("runtime/" + relative.toString().replace(File.separatorChar, '/')));
-                Files.copy(file, zip);
-                zip.closeEntry();
+                visitor.accept("runtime/" + relative.toString().replace(File.separatorChar, '/'), file);
             }
         }
     }
