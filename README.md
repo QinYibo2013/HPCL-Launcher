@@ -16,7 +16,15 @@ HPCL 是一款独立的 Minecraft: Java Edition 启动器。它基于 [HMCL](htt
 
 > **选择下载版本**　请认准标题中的版本号和代码提交。标有 `Ownership Review` 的独立送审包仅供审核，与本分支的功能和账户规则不同。
 
-## HPCL-3.17.2 · 协作版预发布
+## main 开发构建 · 单文件游戏
+
+1. 用新版启动器重新导出。原来的游戏 EXE 内含旧程序，不会自动更新。在「版本管理 → 管理 → 打包为单个文件」默认选中「Windows 兼容模式（独立直启）」。标准模式仍会打开 HPCL。
+2. 勾选「在包内添加对应版本的 Java」后，启动器查找已校验的 Temurin 压缩包，必要时从 Adoptium 下载 Windows x64 发行包并校验 SHA-256。为避免复制个人证书和设置，不会直接复制已安装的 Java 目录。请保留发行包许可证。
+3. 兼容 EXE 每次打开都显示本地用户名窗口，自动检查包内或本机 Java。手动模式可选择 java.exe 或 javaw.exe。启动时直接运行游戏主类，不会回退到 HPCL。游戏文件与 Windows 依赖必须完整，Java 本身仍须支持目标系统。
+
+从源码编译需要 MinGW-w64、CMake、Ninja 和 Python 3，执行 `./gradlew :HMCL:makeDeb -PbuildCompat=true`。详见[构建工作流](.github/workflows/direct.yml)。
+
+## HPCL-3.17.2 · 协作版预发布（旧版）
 
 **[下载 JAR](https://github.com/QinYibo2013/HPCL-Launcher/releases/download/HPCL-3.17.2/HPCL-3.17.2.jar)** · [Windows EXE](https://github.com/QinYibo2013/HPCL-Launcher/releases/download/HPCL-3.17.2/HPCL-3.17.2.exe) · [全部平台、更新说明和校验值](https://github.com/QinYibo2013/HPCL-Launcher/releases/tag/HPCL-3.17.2)
 
@@ -56,7 +64,7 @@ HPCL 是一款独立的 Minecraft: Java Edition 启动器。它基于 [HMCL](htt
 | 导出含存档的 ZIP | 在单文件打包页勾选「单人游戏存档（导出 ZIP）」，选择一个存档，输出格式会切换为 ZIP |
 | 管理 Java 和外观 | 在设置中管理运行时、主题、启动器字体和日志字体 |
 
-单文件打包支持「优先包内 Java」「每次询问」「优先本机 Java」。需要随包提供运行时时，请使用允许再分发且与目标环境兼容的 Windows 便携 Java。**发布前请检查授权和隐私**，尤其是模组、资源包、截图、存档和服务器地址。实例包不授予游戏所有权，也不应包含登录令牌。
+需要随包提供运行时时，请使用允许再分发且与目标环境兼容的 Windows 便携 Java。**发布前请检查授权和隐私**，尤其是模组、资源包、截图、存档和服务器地址。实例包不授予游戏所有权，也不应包含登录令牌。
 
 ## 账户与登录
 

@@ -56,12 +56,27 @@ final class CompatPackage {
         return plan;
     }
 
+    static int requiredJava(GameRepository repo, String id, String game) {
+        Version v = repo.getVersion(id).resolve(repo);
+        var req = v.getJavaVersion();
+        var fallback = GameJavaVersion.getMinimumJavaVersion(GameVersionNumber.asGameVersion(game));
+        int min = Math.max(req == null ? 8 : req.majorVersion(), fallback == null ? 8 : fallback.majorVersion());
+        for (var lib : v.getLibraries()) {
+            var path = lib.getPath().replace('\\','/');
+            if (path.startsWith("com/cleanroommc/cleanroom/")) {
+                String[] parts = path.split("/");
+                if (parts.length > 4) min = Math.max(min, GameJavaVersion.getCleanroomJavaVersion(parts[3]).majorVersion());
+            }
+            if (path.startsWith("net/neoforged/neoforge/")) min = Math.max(min,17);
+        }
+        return min;
+    }
+
     static CompatPackage resolve(GameRepository repo,String id,String title,String game,String loader,
                                  @Nullable String jvm,@Nullable String gameArgs,@Nullable Integer memory) throws IOException {
         Version v=repo.getVersion(id).resolve(repo);
         if(v.getMainClass()==null)throw new IOException("游戏没有可用的 Main Class");
-        GameJavaVersion req=v.getJavaVersion(),fallback=GameJavaVersion.getMinimumJavaVersion(GameVersionNumber.asGameVersion(game));
-        int min=Math.max(req==null?8:req.majorVersion(),fallback==null?8:fallback.majorVersion());
+        int min=requiredJava(repo,id,game);
         String index=v.getAssetIndex().getId();
         var p=new CompatPackage(title,game,loader,id,v.getMainClass(),index,min);
         for(Library lib:v.getLibraries())p.library(repo,v,lib);
@@ -98,6 +113,8 @@ final class CompatPackage {
         if(!p.args.contains("${auth_uuid}"))Collections.addAll(p.args,"--uuid","${auth_uuid}");
         for(int i=0;i<p.args.size();i++){
             String flag=p.args.get(i).toLowerCase(Locale.ROOT);
+            if(flag.matches("--(accesstoken|session|clientid|xuid|username|uuid|userproperties|token|password)=.*"))
+                throw new IOException("不允许导出固定身份参数");
             if(Set.of("--accesstoken","--session","--clientid","--xuid","--username","--uuid","--userproperties").contains(flag)
                 &&(i+1>=p.args.size()||!p.args.get(i+1).matches("[$][{](auth_player_name|auth_uuid|auth_access_token|auth_session|clientid|client_id|auth_xuid|xuid|user_properties)[}]")))
                 throw new IOException("游戏元数据包含固定账户参数，已中止打包");

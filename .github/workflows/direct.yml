@@ -57,11 +57,14 @@ jobs:
           javac -encoding UTF-8 -cp "$jar" -d probe config/instance/win7/{Fixture,GameProbe}.java
           jar cf fixture/probe.jar -C probe sample
           java -cp "probe:$jar" org.jackhuang.hmcl.ui.export.Fixture fixture
+          if [[ "$GITHUB_REF_NAME" == fix-direct ]]; then
+            java -cp "probe:$jar" org.jackhuang.hmcl.ui.export.Fixture fixture bundle
+          fi
           sha256sum HMCL/build/libs/HPCL-*.{jar,exe}
       - uses: actions/upload-artifact@v7
         with:
           name: direct-fixture
-          path: fixture/direct.exe
+          path: fixture/*.exe
           retention-days: 1
       - uses: actions/upload-artifact@v7
         with:
@@ -91,4 +94,7 @@ jobs:
       - name: Native Windows direct launch on plain Java
         env:
           PYTHONUTF8: '1'
-        run: python config/instance/win7/smoke.py direct.exe
+        run: |
+          python config/instance/win7/smoke.py direct.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (Test-Path bundled.exe) { python config/instance/win7/smoke.py bundled.exe }

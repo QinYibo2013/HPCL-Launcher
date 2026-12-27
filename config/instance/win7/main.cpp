@@ -4,7 +4,7 @@
 #include <uxtheme.h>
 
 constexpr UINT STEP=WM_APP+1,FINISH=WM_APP+2;
-const S policies[]={L"bundled",L"ask",L"local"};
+enum Source { JAVA_BUNDLE, JAVA_LOCAL, JAVA_MANUAL };
 
 static bool valid(const S& s){
     return s.size()>=3&&s.size()<=16&&s.find_first_not_of(
@@ -51,6 +51,8 @@ struct Session {
     S os=systemName(),key,user,manual,policy,details,error,report;
     Handle cancel{CreateEventW(nullptr,TRUE,FALSE,nullptr)},worker;
     HWND w=nullptr;
+    bool bundled=false,detecting=false,recheck=false,ready=false;
+    Runtime game;
     bool close=false,hostStarted=false,dark=darkTheme();
     HBRUSH background=CreateSolidBrush(dark?RGB(36,39,45):RGB(249,250,252));
     HICON custom=nullptr;
@@ -69,7 +71,8 @@ struct Session {
         RegCloseKey(k);
     }
     void busy(bool running){
-        for(int id:{IDOK,107,108})EnableWindow(GetDlgItem(w,id),!running);
+        EnableWindow(GetDlgItem(w,IDOK),ready&&!running);
+        for(int id:{107,108})EnableWindow(GetDlgItem(w,id),!running);
         for(int id:{105,106})EnableWindow(GetDlgItem(w,id),!running);
         for(int id:{114,115})ShowWindow(GetDlgItem(w,id),!running&&!report.empty()?SW_SHOW:SW_HIDE);
     }
@@ -91,41 +94,82 @@ struct Session {
         SendMessageW(w,WM_SETICON,ICON_BIG,(LPARAM)icon);
         SendMessageW(w,WM_SETICON,ICON_SMALL,(LPARAM)icon);
         SendDlgItemMessageW(w,101,STM_SETICON,(WPARAM)icon,0);
-        for(auto s:{L"优先包内 Java",L"每次询问",L"优先本机 Java"})SendDlgItemMessageW(w,107,CB_ADDSTRING,0,(LPARAM)s);
-        SendDlgItemMessageW(w,107,CB_SETCURSEL,package.policy==L"ask"?1:package.policy==L"local"?2:0,0);
+        for(const auto& e:package.entries)if(lower(e.name)==L"runtime\\bin\\java.exe"&&e.size)bundled=true;
+        if(bundled)SendDlgItemMessageW(w,107,CB_ADDSTRING,0,(LPARAM)L"包内 Java");
+        for(auto s:{L"本机 Java",L"手动选择 Java"})SendDlgItemMessageW(w,107,CB_ADDSTRING,0,(LPARAM)s);
+        SendDlgItemMessageW(w,107,CB_SETCURSEL,0,0);
+        wchar_t saved[MAX_PATH]{};DWORD bytes=sizeof saved;
+        if(!RegGetValueW(HKEY_CURRENT_USER,key.c_str(),L"JavaPath",RRF_RT_REG_SZ,nullptr,saved,&bytes)&&regular(saved))
+            manual=saved;
         SendDlgItemMessageW(w,105,EM_SETLIMITTEXT,64,0);
         wchar_t last[17]{};DWORD size=sizeof last;
         if(!RegGetValueW(HKEY_CURRENT_USER,key.c_str(),L"LastName",RRF_RT_REG_SZ,nullptr,last,&size)&&valid(last)){
             SetDlgItemTextW(w,105,last);CheckDlgButton(w,106,BST_CHECKED);
         }
-        busy(false);SetFocus(GetDlgItem(w,105));
+        detect();SetFocus(GetDlgItem(w,105));
     }
     void selectJava(){
         wchar_t file[MAX_PATH]{};OPENFILENAMEW pick{};pick.lStructSize=sizeof pick;
-        pick.hwndOwner=w;pick.lpstrFilter=L"Java (java.exe)\0java.exe\0\0";pick.lpstrFile=file;
+        pick.hwndOwner=w;pick.lpstrFilter=L"Java (java.exe, javaw.exe)\0java.exe;javaw.exe\0\0";pick.lpstrFile=file;
         pick.nMaxFile=MAX_PATH;pick.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;
         if(GetOpenFileNameW(&pick)){
             manual=file;
-            if(SendDlgItemMessageW(w,107,CB_GETCOUNT,0,0)>3)SendDlgItemMessageW(w,107,CB_DELETESTRING,3,0);
-            SendDlgItemMessageW(w,107,CB_ADDSTRING,0,(LPARAM)file);SendDlgItemMessageW(w,107,CB_SETCURSEL,3,0);
-            SetDlgItemTextW(w,109,file);
+            detect();
         }
+    }
+    int source() const {
+        return int(SendDlgItemMessageW(w,107,CB_GETCURSEL,0,0))+(bundled?0:1);
+    }
+    void launchWorker(){
+        ResetEvent(cancel);
+        worker.h=reinterpret_cast<HANDLE>(_beginthreadex(nullptr,0,run,this,0,nullptr));
+        if(!worker.h){busy(false);SetDlgItemTextW(w,109,L"无法创建后台线程，请检查可用内存。");}
+    }
+    void detect(){
+        ready=false;report.clear();busy(false);
+        int selected=source();
+        ShowWindow(GetDlgItem(w,108),selected==JAVA_MANUAL?SW_SHOW:SW_HIDE);
+        if(worker.h){recheck=true;SetEvent(cancel);return;}
+        detecting=true;game=Runtime{};error.clear();details=os+L"\r\n";
+        policy=selected==JAVA_BUNDLE?L"bundled":selected==JAVA_LOCAL?L"local":L"manual";
+        if(selected==JAVA_MANUAL&&manual.empty()){
+            SetDlgItemTextW(w,109,L"请选择 java.exe 或 javaw.exe。");return;
+        }
+        SetDlgItemTextW(w,109,selected==JAVA_LOCAL?L"正在检测本机 Java 环境……":
+            selected==JAVA_BUNDLE?L"正在准备包内 Java……":L"正在检测所选 Java……");
+        launchWorker();
+    }
+    void detected(){
+        ready=true;
+        S label=policy==L"bundled"?L"已检测到包内 Java ":policy==L"local"?L"已自动选择本机 Java ":L"已选择 Java ";
+        if(policy==L"manual"){
+            HKEY k;
+            if(!RegCreateKeyExW(HKEY_CURRENT_USER,key.c_str(),0,nullptr,0,KEY_SET_VALUE,nullptr,&k,nullptr)){
+                RegSetValueExW(k,L"JavaPath",0,REG_SZ,(BYTE*)manual.c_str(),DWORD((manual.size()+1)*sizeof(wchar_t)));
+                RegCloseKey(k);
+            }
+        }
+        label+=to_wstring(game.major)+L"（64 位）";
+        if(policy==L"manual")label+=L"\r\n"+manual;
+        SetDlgItemTextW(w,109,label.c_str());
+        busy(false);
     }
     void execute(){
         auto progress=[&](bool cached,int pct){PostMessageW(w,STEP,cached?1:0,pct);};
-        // Validate only the portable JVM before probing. Do not unpack the game on Java failure.
-        prepare(package,cancel,true,progress);
-        PostMessageW(w,STEP,2,0);
-        Runtime game;
-        for(auto r:candidates(package,manual,policy)){
-            cancelled(cancel);
-            if(probe(r,cancel)){
-                details+=L"\r\n"+r.summary()+L"\r\n";
-                if(game.exe.empty()&&r.major>=package.minimum&&(manual.empty()||lower(r.exe)==lower(manual)))game=r;
-            }else details+=L"\r\n无法运行或架构不符 · "+r.exe+L"\r\n";
-            if(!game.exe.empty())break;
+        if(detecting){
+            if(policy==L"bundled")prepare(package,cancel,true,progress);
+            for(auto r:candidates(package,policy==L"manual"?manual:S{},policy)){
+                cancelled(cancel);
+                if(probe(r,cancel)){
+                    details+=r.summary()+L"\r\n";
+                    if(r.major>=package.minimum&&(game.exe.empty()||r.major<game.major))game=r;
+                    if(game.major==package.minimum)break;
+                }else details+=L"无法运行或架构不符 · "+r.exe+L"\r\n";
+            }
+            if(game.exe.empty())fail(L"未检测到符合要求的 Java，此游戏需要 64 位 Java "+
+                to_wstring(package.minimum)+L" 或更高版本。",ERROR_BAD_ENVIRONMENT);
+            return;
         }
-        if(game.exe.empty())fail(os+L" · 请选择可运行的 64 位 Java "+to_wstring(package.minimum)+L" 或更高版本",ERROR_BAD_ENVIRONMENT);
         prepare(package,cancel,false,progress);
         PostMessageW(w,STEP,3,0);
         runGame(package,game,user,cancel,w);
@@ -149,20 +193,17 @@ struct Session {
         PostMessageW(self.w,FINISH,code,0);return 0;
     }
     void start(){
-        int java=int(SendDlgItemMessageW(w,107,CB_GETCURSEL,0,0));
-        if(java<0||java>3)return;
+        if(!ready)return;
         wchar_t name[65]{};GetDlgItemTextW(w,105,name,65);
         user=name;
         if(!valid(user)){
             SetDlgItemTextW(w,109,L"用户名须为 3～16 个英文字母、数字或下划线。");SetFocus(GetDlgItem(w,105));return;
         }
-        if(java!=3)manual.clear();
-        policy=java==3?L"local":policies[java];
-        saveName();details=os+L"\r\n日志："+package.root+L"\\compat.log\r\n";report.clear();error.clear();
-        ResetEvent(cancel);busy(true);
+        detecting=false;
+        saveName();details+=L"\r\n日志："+package.root+L"\\compat.log\r\n";report.clear();error.clear();
+        busy(true);
         SetDlgItemTextW(w,109,L"正在检查运行环境……");
-        worker.h=reinterpret_cast<HANDLE>(_beginthreadex(nullptr,0,run,this,0,nullptr));
-        if(!worker.h){busy(false);SetDlgItemTextW(w,109,L"无法创建后台线程，请检查可用内存。");}
+        launchWorker();
     }
     INT_PTR handle(UINT msg,WPARAM wp,LPARAM lp){
         switch(msg){
@@ -173,10 +214,11 @@ struct Session {
             SetTextColor((HDC)wp,dark?RGB(235,236,240):RGB(33,45,60));return (INT_PTR)background;
         case WM_COMMAND:
             if(LOWORD(wp)!=IDCANCEL){
+                if(LOWORD(wp)==107&&HIWORD(wp)==CBN_SELCHANGE){detect();return TRUE;}
                 if(worker.h)return TRUE;
                 switch(LOWORD(wp)){
                 case IDOK:start();break;
-                case 108:selectJava();break;
+                case 108:if(source()==JAVA_MANUAL)selectJava();break;
                 case 114:MessageBoxW(w,report.c_str(),L"诊断与日志位置",MB_OK);break;
                 case 115:copyMessage(w,report);break;
                 default:return FALSE;
@@ -198,11 +240,13 @@ struct Session {
         }
         case FINISH:
             WaitForSingleObject(worker,INFINITE);worker.close();
-            if(close||!wp){EndDialog(w,0);return TRUE;}
+            if(close){EndDialog(w,0);return TRUE;}
+            if(recheck){recheck=false;detect();return TRUE;}
+            if(!wp){if(detecting)detected();else EndDialog(w,0);return TRUE;}
             if(hostStarted){ShowWindow(w,SW_RESTORE);hostStarted=false;}
             report=error+L" ("+to_wstring(wp)+L")\r\n"+details;
-            SetDlgItemTextW(w,109,(error+L" ("+to_wstring(wp)+L")").c_str());
-            SetDlgItemTextW(w,IDOK,L"重新检测");SetDlgItemTextW(w,IDCANCEL,L"退出");busy(false);
+            SetDlgItemTextW(w,109,error.c_str());
+            SetDlgItemTextW(w,IDCANCEL,L"取消");busy(false);
             return TRUE;
         }
         return FALSE;
@@ -229,7 +273,7 @@ int WINAPI wWinMain(HINSTANCE h,HINSTANCE,LPWSTR,int){
         auto result=DialogBoxParamW(h,MAKEINTRESOURCEW(100),nullptr,Session::proc,(LPARAM)&session);
         if(result==-1)fail(L"无法创建启动窗口",GetLastError());
         return int(result);
-    }catch(const Failure& e){MessageBoxW(nullptr,(e.message+L" ("+to_wstring(e.code)+L")").c_str(),L"HPCL",MB_ICONERROR);}
+    }catch(const Failure& e){MessageBoxW(nullptr,e.message.c_str(),L"HPCL",MB_ICONERROR);}
     catch(...){MessageBoxW(nullptr,L"无法读取游戏包，请重新下载。",L"HPCL",MB_ICONERROR);}
     return 1;
 }

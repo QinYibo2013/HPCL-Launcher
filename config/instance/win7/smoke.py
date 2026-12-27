@@ -21,6 +21,8 @@ ui.SetWindowTextW.argtypes = [w.HWND, w.LPCWSTR]
 ui.GetWindowTextW.argtypes = [w.HWND, w.LPWSTR, c.c_int]
 ui.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
 
+ui.IsWindowEnabled.argtypes=[w.HWND]
+ui.IsWindowVisible.argtypes=[w.HWND]
 import os, uuid, shutil
 with tempfile.TemporaryDirectory(prefix='中文 游戏 & ') as base:
     exe=Path(base)/'26.2-Fabric 0.19.3.exe'
@@ -29,7 +31,8 @@ with tempfile.TemporaryDirectory(prefix='中文 游戏 & ') as base:
     assert data.endswith(b'HPCLD02!') and b'HPCL.jar' not in data and b'HPCL.exe' not in data
     assert b'org.jackhuang.hmcl.Main' not in data and b'sample.GameProbe' in data
     result=Path(base)/'result.txt'
-    for i,name in enumerate(('User_1','User_2')):
+    bundled = Path(sys.argv[1]).name == 'bundled.exe'
+    for i,name in enumerate(('User_1',) if bundled else ('User_1','User_2')):
         result.unlink(missing_ok=True)
         proc=subprocess.Popen([str(exe)],env=dict(os.environ,PROBE_RESULT=str(result)))
         try:
@@ -51,6 +54,24 @@ with tempfile.TemporaryDirectory(prefix='中文 游戏 & ') as base:
             ui.SendMessageW(edit,13,len(buf),c.addressof(buf))
             assert buf.value==name
             ui.SendMessageW(ui.GetDlgItem(hwnd,106),0xf1,1,0)
+            combo=ui.GetDlgItem(hwnd,107)
+            browse=ui.GetDlgItem(hwnd,108)
+            start=ui.GetDlgItem(hwnd,1)
+            assert ui.SendMessageW(combo,0x146,0,0)==(3 if bundled else 2)
+            assert ui.SendMessageW(combo,0x147,0,0)==0
+            assert not ui.IsWindowVisible(browse)
+            if i:
+                for index in (1,0):
+                    ui.SendMessageW(combo,0x14e,index,0)
+                    ui.SendMessageW(hwnd,0x111,107+(1<<16),combo)
+                    assert bool(ui.IsWindowVisible(browse))==bool(index)
+            for _ in range(500):
+                if ui.IsWindowEnabled(start):break
+                time.sleep(.05)
+            ui.GetWindowTextW(ui.GetDlgItem(hwnd,109),buf,len(buf))
+            print(buf.value)
+            assert ui.IsWindowEnabled(start)
+            assert ('包内 Java 25' if bundled else '本机 Java 25') in buf.value
             ui.PostMessageW(hwnd,0x111,1,0)
             try: assert proc.wait(35)==0
             except subprocess.TimeoutExpired:

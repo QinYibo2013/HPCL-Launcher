@@ -23,10 +23,14 @@ jobs:
       uses: gradle/actions/setup-gradle@v5
       with:
         cache-cleanup: never
+    - name: Install Windows toolchain
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y g++-mingw-w64-x86-64-posix cmake ninja-build
     - name: Build with Gradle
-      run: ./gradlew build --no-daemon --parallel
+      run: ./gradlew build -PbuildCompat=true --no-daemon --parallel
       env:
-        MICROSOFT_AUTH_ID: ${{ secrets.MICROSOFT_AUTH_ID }}
+        HPCL_BUILD_MICROSOFT_CLIENT_ID: ${{ secrets.HPCL_BUILD_MICROSOFT_CLIENT_ID }}
         CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
     - name: Get short SHA
       run: echo "SHORT_SHA=${GITHUB_SHA::7}" >> $GITHUB_ENV

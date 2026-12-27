@@ -47,7 +47,8 @@ inline bool regular(const S& path){
 }
 // Probe the actual binary without a shell. Drain both output streams while waiting.
 inline bool probe(Runtime& r,HANDLE cancel){
-    if(!regular(r.exe)||lower(r.exe.substr(r.exe.find_last_of(L'\\')+1))!=L"java.exe")return false;
+    auto leaf=lower(r.exe.substr(r.exe.find_last_of(L'\\')+1));
+    if(!regular(r.exe)||(leaf!=L"java.exe"&&leaf!=L"javaw.exe"))return false;
     try{
         Handle image(openFile(r.exe));
         IMAGE_DOS_HEADER dos{};readAll(image,(BYTE*)&dos,sizeof dos);
@@ -93,15 +94,16 @@ inline std::vector<Runtime> candidates(const Package& p,const S& manual,const S&
         if(path.empty()||path.size()>MAX_PATH-1||list.size()>=96)return;
         std::replace(path.begin(),path.end(),L'/',L'\\');
         if(path.size()<3||path[1]!=L':'||path[2]!=L'\\')return;
-        if(lower(path.substr(path.find_last_of(L'\\')+1))!=L"java.exe")path+=L"\\bin\\java.exe";
+        auto leaf=lower(path.substr(path.find_last_of(L'\\')+1));
+        if(leaf!=L"java.exe"&&leaf!=L"javaw.exe")path+=L"\\bin\\java.exe";
         if(path.size()>=MAX_PATH)return;
         if(regular(path)&&seen.insert(lower(path)).second)list.push_back({path,L"",L"",L"",where,0});
     };
     auto bundled=[&](){
         for(auto& e:p.entries)if(lower(e.name)==L"runtime\\bin\\java.exe")add(p.root+L"\\"+e.name,L"包内");
     };
-    add(manual,L"手选");
-    if(policy!=L"local")bundled();
+    if(policy==L"manual"){add(manual,L"手选");return list;}
+    if(policy==L"bundled"){bundled();return list;}
     for(auto k:{L"JAVA_HOME",L"JDK_HOME",L"JRE_HOME"})add(env(k));
     for(auto key:{L"SOFTWARE\\JavaSoft\\JDK",L"SOFTWARE\\JavaSoft\\Java Runtime Environment",
                   L"SOFTWARE\\JavaSoft\\Java Development Kit",L"SOFTWARE\\JavaSoft\\JRE"}){
@@ -136,7 +138,29 @@ inline std::vector<Runtime> candidates(const Package& p,const S& manual,const S&
                 dir.find(L"java")!=S::npos||dir.find(L"jdk")!=S::npos||dir.find(L"jre")!=S::npos))
             add(path+L"\\java.exe");
     }
-    if(policy==L"local")bundled();
+    // Search known JDK/JRE caches only, never probe arbitrary files from game directories.
+    auto scan=[&](auto&& self,const S& dir,int depth)->void {
+        if(dir.empty()||dir.size()>MAX_PATH-20||list.size()>=96)return;
+        DWORD attr=GetFileAttributesW(dir.c_str());
+        if(attr==INVALID_FILE_ATTRIBUTES||(attr&FILE_ATTRIBUTE_REPARSE_POINT)||!(attr&FILE_ATTRIBUTE_DIRECTORY))return;
+        add(dir);
+        if(!depth)return;
+        WIN32_FIND_DATAW data{};
+        HANDLE h=FindFirstFileW((dir+L"\\*").c_str(),&data);
+        if(h==INVALID_HANDLE_VALUE)return;
+        int limit=96;
+        do{
+            if(data.cFileName[0]!=L'.'&&(data.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY))
+                self(self,dir+L"\\"+data.cFileName,depth-1);
+        }while(--limit&&list.size()<96&&FindNextFileW(h,&data));
+        FindClose(h);
+    };
+    for(auto dir:{env(L"USERPROFILE")+L"\\.jdks",env(L"USERPROFILE")+L"\\.gradle\\jdks",
+                  env(L"LOCALAPPDATA")+L"\\Programs\\Eclipse Adoptium",env(L"APPDATA")+L"\\.minecraft\\runtime",
+                  env(L"LOCALAPPDATA")+L"\\Packages\\Microsoft.4297127D64EC6_8wekyb3d8bbwe\\LocalCache\\Local\\runtime",
+                  env(L"APPDATA")+L"\\.hmcl\\java",env(L"APPDATA")+L"\\.hpcl\\java",
+                  env(L"USERPROFILE")+L"\\.hpcl\\java",env(L"LOCALAPPDATA")+L"\\HPCL\\java"})
+        if(dir.size()>3&&dir[1]==L':')scan(scan,dir,3);
     return list;
 }
 

@@ -31,7 +31,12 @@ public class Fixture {
         Path zip=dir.resolve("empty.zip");
         try(var out=new ZipOutputStream(Files.newOutputStream(zip))){out.finish();}
         var icon=new ExeIcon(Fixture.class.getResourceAsStream("/assets/default-game.ico"),false);
-        plan.write(zip,null,"local",false,dir.resolve("direct.exe"),icon);
+        if(args.length>1) {
+            var runtime=PortableJava.find(plan.minimum,System.out::println,()->false);
+            Path jre=Files.createDirectory(dir.resolve("runtime"));
+            runtime.unpack(jre);
+            plan.write(zip,jre,"bundled",false,dir.resolve("bundled.exe"),icon);
+        } else plan.write(zip,null,"local",false,dir.resolve("direct.exe"),icon);
         System.out.println("Exported "+plan.mainClass+" with "+plan.cp.size()+" classpath entries; minimum Java "+plan.minimum);
     }
 }
