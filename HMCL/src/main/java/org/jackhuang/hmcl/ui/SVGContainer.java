@@ -100,8 +100,11 @@ public final class SVGContainer extends Parent {
 
     /// Sets the icon to display with a cross-fade animation.
     public void setIcon(SVG newIcon, Duration animationDuration) {
+        if (newIcon == icon && timeline != null) return;
+        boolean reverse = timeline != null && tempPath != null && newIcon.getPath().equals(tempPath.getContent());
+        double start = reverse ? tempPath.getOpacity() : 0;
         if (timeline != null) {
-            timeline.stop();
+            timeline.pause();
             timeline = null;
         }
 
@@ -124,13 +127,14 @@ public final class SVGContainer extends Parent {
             tempPath.setContent(oldIcon.getPath());
             getChildren().setAll(path, tempPath);
 
-            path.setOpacity(0);
+            path.setOpacity(start);
+            tempPath.setOpacity(1 - start);
             path.setContent(newIcon.getPath());
 
             timeline = new Timeline(
                     new KeyFrame(Duration.ZERO,
-                            new KeyValue(path.opacityProperty(), 0, Motion.LINEAR),
-                            new KeyValue(tempPath.opacityProperty(), 1, Motion.LINEAR)
+                            new KeyValue(path.opacityProperty(), start, Motion.LINEAR),
+                            new KeyValue(tempPath.opacityProperty(), 1 - start, Motion.LINEAR)
                     ),
                     new KeyFrame(animationDuration,
                             new KeyValue(path.opacityProperty(), 1, Motion.LINEAR),
@@ -138,6 +142,7 @@ public final class SVGContainer extends Parent {
                     )
             );
             timeline.setOnFinished(e -> {
+                if (e.getSource() != timeline) return;
                 getChildren().setAll(path);
                 timeline = null;
             });

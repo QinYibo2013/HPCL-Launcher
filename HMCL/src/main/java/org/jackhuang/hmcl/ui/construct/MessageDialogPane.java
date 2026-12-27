@@ -135,11 +135,12 @@ public final class MessageDialogPane extends HBox {
         // right-aligned MyButtons. Keep the HBox shell but drop the icon.
         this.getChildren().setAll(vbox);
 
-        // PCL `MyMsgText.Loaded`: the dialog card starts tilted -4deg and
-        // 40px low, then fades in and settles with OutBack / OutFluent.
+        // A close requested before the next FX pulse must win over entry.
         parentProperty().addListener((obs, oldParent, newParent) -> {
             if (newParent != null) {
-                javafx.application.Platform.runLater(() -> PCLTheme.playDialogEnter(this));
+                javafx.application.Platform.runLater(() -> {
+                    if (!closing && getParent() == newParent) PCLTheme.playDialogEnter(this);
+                });
             }
         });
 

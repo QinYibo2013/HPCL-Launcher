@@ -29,22 +29,29 @@ import org.jackhuang.hmcl.ui.animation.TransitionPane.AnimationProducer;
 import org.jackhuang.hmcl.ui.pcl.PCLTheme;
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Keep the incoming view interactive. No second page, transform or delayed reveal.
+/// Cross-fade in place. Both pages start on the same pulse, with only the new
+/// page accepting input. TransitionPane owns interruption and cleanup.
 @NotNullByDefault
 public final class PCLAnimations {
-    public static final Duration DURATION = Duration.millis(95);
+    public static final Duration DURATION = Duration.millis(185);
     public static final Interpolator EASE = PCLTheme.OUT_MIDDLE;
     public static final AnimationProducer FORWARD = new AnimationProducer() {
         @Override
         public void init(TransitionPane container, Node previousNode, Node nextNode) {
             AnimationUtils.reset(nextNode, true);
-            nextNode.setOpacity(0.75);
+            nextNode.setOpacity(0);
+            nextNode.setTranslateY(5);
         }
 
         @Override
         public Animation animate(Pane container, Node previousNode, Node nextNode,
                                  Duration duration, Interpolator interpolator) {
-            return new Timeline(new KeyFrame(DURATION, new KeyValue(nextNode.opacityProperty(), 1, EASE)));
+            return new Timeline(
+                    new KeyFrame(Duration.millis(145),
+                            new KeyValue(previousNode.opacityProperty(), 0, Interpolator.EASE_BOTH)),
+                    new KeyFrame(DURATION,
+                            new KeyValue(nextNode.opacityProperty(), 1, EASE),
+                            new KeyValue(nextNode.translateYProperty(), 0, EASE)));
         }
 
         @Override

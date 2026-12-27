@@ -43,7 +43,12 @@ public final class NavigationSmoke {
                 buttons.get(i).fire();
                 if (!buttons.get(i).getStyleClass().contains("hpcl-nav-item-active"))
                     throw new AssertionError("No immediate feedback");
-                return (System.nanoTime()-before)/1000000;
+                long elapsed = (System.nanoTime()-before)/1000000;
+                var page = Controllers.getDecorator().getCurrentPage();
+                if (!page.getClass().getSimpleName().equals(names[i]) || page.getScene() == null
+                        || page.isMouseTransparent() || page.getParent().isMouseTransparent())
+                    throw new AssertionError("Page not immediately interactive: " + names[i]);
+                return elapsed;
             });
             boolean found=false;
             for (int n=0; n<80; n++) {
@@ -51,6 +56,7 @@ public final class NavigationSmoke {
                 if (fx(() -> {
                     var page = Controllers.getDecorator().getCurrentPage();
                     return page.getClass().getSimpleName().equals(names[i])
+                            && page.getOpacity()==1 && page.getParent().getChildrenUnmodifiable().size()==1
                             && page.getTranslateX()==0 && page.getTranslateY()==0
                             && page.getScaleX()==1 && page.getScaleY()==1;
                 })) { found=true; break; }
@@ -59,12 +65,24 @@ public final class NavigationSmoke {
             System.out.println("UI " + names[i] + " fire-handler-ms=" + handler);
         }
         fx(() -> {
-            for (int i : new int[]{3,1,4,0}) buttons.get(i).fire();
+            for (int i : new int[]{3,1,3,4,0}) {
+                buttons.get(i).fire();
+                var page = Controllers.getDecorator().getCurrentPage();
+                if (!page.getClass().getSimpleName().equals(names[i]) || page.isMouseTransparent()
+                        || page.getParent().getChildrenUnmodifiable().size() > 2)
+                    throw new AssertionError("Queued or stale page: " + names[i]);
+            }
             return null;
         });
-        Thread.sleep(250);
-        if (!fx(() -> Controllers.getDecorator().getCurrentPage() == Controllers.getRootPage()))
-            throw new AssertionError("Stale navigation");
+        for (int n=0; n<80; n++) {
+            Thread.sleep(20);
+            if (fx(() -> {
+                var page = Controllers.getDecorator().getCurrentPage();
+                return page == Controllers.getRootPage() && page.getOpacity()==1 && page.getTranslateY()==0
+                        && page.getParent().getChildrenUnmodifiable().size()==1;
+            })) break;
+            if (n==79) throw new AssertionError("Stale navigation");
+        }
         System.out.println("UI PASS");
     }
 

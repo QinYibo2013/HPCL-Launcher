@@ -112,12 +112,9 @@ public final class DialogUtils {
         boolean warn = content.getStyleClass().contains("hpcl-msg-warn");
         dialog.setStyle("-fx-background-color: " +
                 (warn ? "rgba(80, 0, 0, 0.55)" : "rgba(0, 0, 0, 0.35)") + ";");
-        // All PCL message boxes (MyMsgText / MyMsgSelect / MyMsgInput) share
-        // the same Loaded animation: the card starts at -4deg / Y+40 / opacity
-        // 0 and settles with OutBack / OutFluent. MessageDialogPane already
-        // animates itself, so only drive it for the other dialog types
-        // (JFXDialogLayout-based inputs, prompts, account pages, ...).
+        // MessageDialogPane owns its entry and exit. Other message cards share the fade.
         Platform.runLater(() -> {
+            if (content.getParent() == null) return;
             // PCL2 animates its message cards (MyMsgText/Select/Input), not
             // the multi-step wizard panes (TransitionPane). JFXDialogLayout
             // and MessageDialogPane are the message cards everywhere else.
@@ -127,8 +124,7 @@ public final class DialogUtils {
             if (messageCard && !Boolean.TRUE.equals(content.getProperties().get("hpcl.dialog.animated"))) {
                 org.jackhuang.hmcl.ui.pcl.PCLTheme.playDialogEnter(content);
             }
-            // Controls/MyButton.xaml.vb: every dialog button is a MyButton
-            // with a 0.955 press scale. Apply to stock JFoenix buttons too.
+            // Apply the same press feedback to stock JFoenix buttons.
             content.lookupAll(".button").forEach(btn -> {
                 if (Boolean.TRUE.equals(btn.getProperties().get("hpcl.pcl.press"))) return;
                 btn.getProperties().put("hpcl.pcl.press", Boolean.TRUE);

@@ -63,6 +63,7 @@ public class AdvancedListBox extends ScrollPane {
     private AdvancedListItem createNavigationDrawerItem(String title, SVG leftGraphic) {
         AdvancedListItem item = new AdvancedListItem();
         item.getStyleClass().add("navigation-drawer-item");
+        org.jackhuang.hmcl.ui.pcl.PCLTheme.attachListItemFeedback(item);
         item.setTitle(title);
         if (leftGraphic != null) {
             item.setLeftIcon(leftGraphic);
@@ -87,16 +88,16 @@ public class AdvancedListBox extends ScrollPane {
 
     public AdvancedListBox addNavigationDrawerTab(TabHeader tabHeader, TabControl.Tab<?> tab, String title, SVG leftGraphic) {
         AdvancedListItem item = createNavigationDrawerItem(title, leftGraphic);
-        item.activeProperty().bind(tabHeader.highlighted(tab));
-        item.setOnAction(e -> tabHeader.chooseFromDrawer(tab));
+        item.activeProperty().bind(tabHeader.getSelectionModel().selectedItemProperty().isEqualTo(tab));
+        item.setOnAction(e -> tabHeader.select(tab));
         return add(item);
     }
 
     public AdvancedListBox addNavigationDrawerTab(TabHeader tabHeader, TabControl.Tab<?> tab, String title,
                                                   SVG unselectedGraphic, SVG selectedGraphic) {
         AdvancedListItem item = createNavigationDrawerItem(title, null);
-        item.activeProperty().bind(tabHeader.highlighted(tab));
-        item.setOnAction(e -> tabHeader.chooseFromDrawer(tab));
+        item.activeProperty().bind(tabHeader.getSelectionModel().selectedItemProperty().isEqualTo(tab));
+        item.setOnAction(e -> tabHeader.select(tab));
 
         var leftGraphic = new SVGContainer(item.isActive() ? selectedGraphic : unselectedGraphic, AdvancedListItem.LEFT_ICON_SIZE);
         leftGraphic.setMouseTransparent(true);

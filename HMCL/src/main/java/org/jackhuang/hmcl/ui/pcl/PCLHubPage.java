@@ -17,7 +17,6 @@
  */
 package org.jackhuang.hmcl.ui.pcl;
 
-import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.geometry.Insets;
@@ -34,7 +33,6 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.util.Duration;
 import org.jackhuang.hmcl.Metadata;
 import org.jackhuang.hmcl.setting.Accounts;
 import org.jackhuang.hmcl.ui.Controllers;
@@ -101,7 +99,6 @@ public final class PCLHubPage extends BorderPane implements DecoratorPage {
     private final VBox sidebar = new VBox(2);
     private final StackPane contentStack = new StackPane();
     private final ScrollPane scroll = new ScrollPane(flow);
-    private final PCLPageLoader loader = new PCLPageLoader("正在加载", true);
     private final List<HBox> navItems = new ArrayList<>();
     /// PCL2 keeps its right-pane cards alive between tab switches (PageSpeedLeft
     /// reuses a RightCards dictionary). Rebuilding every card on each click was
@@ -112,17 +109,15 @@ public final class PCLHubPage extends BorderPane implements DecoratorPage {
     private static final Image STEVE_SKIN = loadSkin("/assets/img/pcl/steve.png");
     private static final Image ALEX_SKIN = loadSkin("/assets/img/pcl/alex.png");
     private Section current;
-    private boolean loaded;
     private VBox helpList;
 
     public PCLHubPage() {
         getStyleClass().add("hpcl-hub-page");
         setLeft(buildSidebar());
         setCenter(buildContent());
-        // PCL `PageOtherLeft.TriggerShowAnimation`: the rail scales from 0.96
-        // and its five MyListItem rows slide in horizontally with a decreasing
-        // stagger, just like every other left pane.
-        Platform.runLater(() -> PCLTheme.playSidebarEnter(sidebar));
+        sidebar.sceneProperty().addListener((obs, previous, scene) -> {
+            if (scene != null) PCLTheme.playSidebarEnter(sidebar);
+        });
 
         scroll.setFitToWidth(true);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
@@ -131,25 +126,14 @@ public final class PCLHubPage extends BorderPane implements DecoratorPage {
         PCLScrollViewer.installPrimary(scroll);
         flow.getStyleClass().add("hpcl-hub-flow");
 
-        contentStack.getChildren().setAll(scroll, loader);
-        StackPane.setAlignment(loader, Pos.CENTER);
-
-        // PCL PageLoaderInit: the loader card waits, then exits while the
-        // content plays its staggered entrance. Show it once per session.
-        loader.showImmediately();
-        javafx.animation.PauseTransition delay =
-                new javafx.animation.PauseTransition(Duration.millis(700));
-        delay.setOnFinished(e -> {
-            // -Dhpcl.loader.hold keeps the pickaxe card for screenshot checks.
-            if (System.getProperty("hpcl.loader.hold") != null) return;
-            loader.setProgress(1);
-            loader.hide(() -> {
-                loaded = true;
-                PCLPageLoader.reveal(flow);
-            });
-        });
-        delay.play();
-
+        // The help cards are local. Never cover ready content with a timed loader.
+        contentStack.getChildren().setAll(scroll);
+        if (System.getProperty("hpcl.loader.hold") != null) {
+            var loader = new PCLPageLoader("正在加载", true);
+            contentStack.getChildren().add(loader);
+            StackPane.setAlignment(loader, Pos.CENTER);
+            loader.showImmediately();
+        }
         select(Section.HELP);
     }
 
@@ -216,7 +200,7 @@ public final class PCLHubPage extends BorderPane implements DecoratorPage {
         }
         flow.getChildren().setAll(cards);
         scroll.setVvalue(0);
-        if (loaded && AnimationUtils.isAnimationEnabled())
+        if (getScene() != null && AnimationUtils.isAnimationEnabled())
             PCLTheme.playEntrance(new ArrayList<>(cards));
     }
 

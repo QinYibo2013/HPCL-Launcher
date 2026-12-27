@@ -20,6 +20,8 @@ package org.jackhuang.hmcl.ui.pcl;
 import javafx.animation.KeyFrame;
 import javafx.animation.KeyValue;
 import javafx.animation.Timeline;
+import javafx.beans.property.DoubleProperty;
+import javafx.beans.property.SimpleDoubleProperty;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
@@ -38,16 +40,8 @@ import org.jetbrains.annotations.Nullable;
 
 /// PCL2 `Controls/MyCard.vb` port of the `CanSwap` / `IsSwapped` behaviour.
 ///
-/// A `MyCard` is a white 5px-radius panel with a regular 13px heading at (15,12)
-/// and a chevron at the top-right. Clicking the heading toggles `IsSwapped`:
-/// the card collapses to `SwapedHeight = 40` and the chevron rotates from
-/// 180deg to 0 over 250ms with `AniEaseOutFluent(ExtraStrong)`.
-///
-/// Commit the layout once per click. Only the chevron rotates, so wrapping
-/// and scrollbar changes cannot invalidate an interpolated target height.
-///
-/// PCL2 uses this heavily on `PageDownloadInstall.xaml.vb` (the Forge /
-/// Fabric / OptiFine cards) and on `PageLaunchRight.xaml` for the log card.
+/// One progress property drives both the clipped body and chevron. Always use the
+/// current natural height, including after wrapping or a window size change.
 @NotNullByDefault
 public class PCLCollapsibleCard extends VBox {
 
@@ -56,7 +50,12 @@ public class PCLCollapsibleCard extends VBox {
     private static final double HEADER_HEIGHT = 28;
     private static final Insets EXPANDED_PADDING = new Insets(12, 15, 13, 15);
     /// Keep the content at its natural height and animate only its visible area.
-    private final StackPane viewport = new StackPane();
+    private final DoubleProperty reveal = new SimpleDoubleProperty(1);
+    private final StackPane viewport = new StackPane() {
+        @Override protected double computePrefHeight(double width) {
+            return super.computePrefHeight(width) * reveal.get();
+        }
+    };
 
     private final StackPane titleBar = new StackPane();
     private final HBox titleAccessories = new HBox(8);
@@ -65,7 +64,7 @@ public class PCLCollapsibleCard extends VBox {
     private final Label titleLabel;
 
     private boolean swapped;
-    private @Nullable Timeline arrowAnimation;
+    private @Nullable Timeline animation;
 
     /// Builds an expanded, collapsible `MyCard`.
     ///
@@ -105,6 +104,9 @@ public class PCLCollapsibleCard extends VBox {
         body.getChildren().setAll(content);
         body.setMinHeight(USE_PREF_SIZE);
         viewport.setMinHeight(0);
+        viewport.setMaxHeight(USE_PREF_SIZE);
+        arrow.rotateProperty().bind(reveal.multiply(180));
+        reveal.addListener(observable -> viewport.requestLayout());
         viewport.setAlignment(Pos.TOP_LEFT);
         viewport.getChildren().add(body);
         Rectangle clip = new Rectangle();
@@ -139,23 +141,30 @@ public class PCLCollapsibleCard extends VBox {
     /// which applies the collapsed height without a height animation.
     public void setSwapped(boolean value, boolean animate) {
         if (swapped == value) return;
-        double rotation = arrow.getRotate();
-        if (arrowAnimation != null) {
-            arrowAnimation.stop();
-            arrowAnimation = null;
+        if (animation != null) {
+            animation.pause();
+            animation = null;
         }
         swapped = value;
-        viewport.setVisible(!value);
-        viewport.setManaged(!value);
-        double angle = value ? 0 : 180;
-        if (!animate || !AnimationUtils.isAnimationEnabled() || getScene() == null) {
-            arrow.setRotate(angle);
+        double target = value ? 0 : 1;
+        double distance = Math.abs(target - reveal.get());
+        if (!animate || !AnimationUtils.isAnimationEnabled() || getScene() == null || distance < 0.001) {
+            reveal.set(target);
+            viewport.setManaged(!value);
+            viewport.setVisible(!value);
             return;
         }
-        arrow.setRotate(rotation);
-        arrowAnimation = new Timeline(new KeyFrame(Duration.millis(135),
-                new KeyValue(arrow.rotateProperty(), angle, PCLTheme.OUT_STRONG)));
-        arrowAnimation.setOnFinished(e -> arrowAnimation = null);
-        arrowAnimation.play();
+        viewport.setManaged(true);
+        viewport.setVisible(true);
+        Timeline change = new Timeline(new KeyFrame(Duration.millis(210 * Math.sqrt(distance)),
+                new KeyValue(reveal, target, javafx.animation.Interpolator.EASE_BOTH)));
+        animation = change;
+        change.setOnFinished(e -> {
+            if (animation != change) return;
+            animation = null;
+            viewport.setManaged(!swapped);
+            viewport.setVisible(!swapped);
+        });
+        change.play();
     }
 }

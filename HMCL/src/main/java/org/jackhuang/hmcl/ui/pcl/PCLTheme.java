@@ -32,7 +32,10 @@ import javafx.scene.Parent;
 import javafx.scene.control.Label;
 import javafx.scene.text.Text;
 import javafx.scene.transform.Scale;
+import javafx.scene.layout.Background;
+import javafx.scene.layout.BackgroundFill;
 import javafx.scene.layout.HBox;
+import javafx.scene.paint.Color;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
@@ -365,34 +368,13 @@ public final class PCLTheme {
             innerBox.setMouseTransparent(true);
         }
 
-        private long navigation;
-        private final boolean[] visited = {true, false, false, false, false};
-
-        // Paint the selected pill before an uncached page constructs its controls.
-        // Only the last requested page can replace the current view.
+        // Selection, content change and feedback all start in the action handler.
         private void choose(int index, Runnable action) {
             setActive(index);
-            long ticket = navigation;
-            if (visited[index] || getScene() == null) {
-                action.run();
-                return;
-            }
-            var scene = getScene();
-            scene.addPostLayoutPulseListener(new Runnable() {
-                @Override public void run() {
-                    scene.removePostLayoutPulseListener(this);
-                    javafx.application.Platform.runLater(() -> {
-                        if (ticket != navigation || getScene() != scene || showingInner) return;
-                        action.run();
-                        visited[index] = true;
-                    });
-                }
-            });
-            javafx.application.Platform.requestNextPulse();
+            action.run();
         }
 
         public void setActive(int index) {
-            navigation++;
             if (index == lastActive) return;
             if (lastActive >= 0) setNavActive(items.get(lastActive), false);
             if (index >= 0) setNavActive(items.get(index), true);
@@ -401,7 +383,7 @@ public final class PCLTheme {
 
         private void stopSwitch() {
             if (switchAnim != null) {
-                switchAnim.stop();
+                switchAnim.pause();
                 switchAnim = null;
             }
         }
@@ -421,6 +403,7 @@ public final class PCLTheme {
             // sub-pages, and shows PanTitleInner at the far left instead.
             logoBox.setVisible(false);
             logoBox.setManaged(false);
+            if (!innerBox.isVisible()) innerBox.setOpacity(0);
             innerBox.setVisible(true);
             innerBox.setManaged(true);
             innerBox.setMouseTransparent(false);
@@ -432,9 +415,7 @@ public final class PCLTheme {
                 innerBox.setTranslateX(0);
                 return;
             }
-            innerBox.setOpacity(0);
-            innerBox.setTranslateX(0);
-            switchAnim = new Timeline(new KeyFrame(Duration.millis(150),
+            switchAnim = new Timeline(new KeyFrame(Duration.millis(165),
                     new KeyValue(navLayer.opacityProperty(), 0, OUT_WEAK),
                     new KeyValue(innerBox.opacityProperty(), 1, OUT_WEAK),
                     new KeyValue(innerBox.translateXProperty(), 0, OUT_WEAK)));
@@ -465,7 +446,6 @@ public final class PCLTheme {
                 navLayer.setTranslateX(0);
                 return;
             }
-            navLayer.setOpacity(0);
             innerBox.setOpacity(0);
             innerBox.setTranslateX(0);
             switchAnim = new Timeline(new KeyFrame(Duration.millis(150),
@@ -589,6 +569,7 @@ public final class PCLTheme {
 
         if (action != null) {
             badge.setCursor(javafx.scene.Cursor.HAND);
+            attachButtonHover(badge);
             badge.setOnMouseClicked(e -> action.run());
         }
         return badge;
@@ -778,12 +759,29 @@ public final class PCLTheme {
     /// CSS-driven hover colours and dark-mode theme intact.
     public static void attachListItemArrowReveal(Node item, Node arrow) {
         arrow.setOpacity(0.45);
-        item.hoverProperty().addListener((o, old, over) -> fade(arrow, over ? 1 : 0.45, 90, null));
+        arrow.setTranslateX(-2);
+        item.hoverProperty().addListener((o, old, over) -> {
+            fade(arrow, over ? 1 : 0.45, 120, null);
+            move(arrow, arrow.translateXProperty(), over ? 0 : -2, 120);
+        });
+    }
+
+    private static void move(Node node, javafx.beans.property.DoubleProperty offset, double target, int millis) {
+        if (node.getProperties().remove("hpcl.move") instanceof Animation old) old.pause();
+        if (offset.get() == target || node.getScene() == null || !AnimationUtils.isAnimationEnabled()) {
+            offset.set(target);
+            return;
+        }
+        Timeline motion = new Timeline(new KeyFrame(Duration.millis(millis),
+                new KeyValue(offset, target, Interpolator.EASE_OUT)));
+        node.getProperties().put("hpcl.move", motion);
+        motion.setOnFinished(e -> node.getProperties().remove("hpcl.move", motion));
+        motion.play();
     }
 
     private static void fade(Node node, double target, int millis, Runnable done) {
         double start = node.getOpacity();
-        if (node.getProperties().remove("hpcl.fade") instanceof Animation previous) previous.stop();
+        if (node.getProperties().remove("hpcl.fade") instanceof Animation previous) previous.pause();
         node.setOpacity(start);
         if (!AnimationUtils.isAnimationEnabled() || node.getScene() == null || start == target) {
             node.setOpacity(target);
@@ -794,7 +792,7 @@ public final class PCLTheme {
                 new KeyValue(node.opacityProperty(), target, OUT_WEAK)));
         node.getProperties().put("hpcl.fade", anim);
         anim.setOnFinished(e -> {
-            node.getProperties().remove("hpcl.fade", anim);
+            if (!node.getProperties().remove("hpcl.fade", anim)) return;
             if (done != null) done.run();
         });
         anim.play();
@@ -803,7 +801,7 @@ public final class PCLTheme {
     public static void playEntrance(List<? extends Node> nodes) {
         for (Node node : nodes) {
             if (node.getOpacity() == 1 && node.getScene() != null) node.setOpacity(0.78);
-            fade(node, 1, 95, null);
+            fade(node, 1, 165, null);
         }
     }
 
@@ -928,6 +926,7 @@ public final class PCLTheme {
             old.stop();
             button.getProperties().remove("hpcl.launch.animation");
         }
+        if (button.getProperties().remove("hpcl.fade") instanceof Animation pending) pending.pause();
         scale.setX(0);
         Timeline sweep = new Timeline(
                 new KeyFrame(Duration.millis(0),
@@ -948,7 +947,7 @@ public final class PCLTheme {
 
     /// Restores the launch button after a launch attempt (PCL PanLaunching hides).
     public static void stopLaunchStart(Node button, Region progress, Label mainLabel, Label subLabel) {
-        Object animation = button.getProperties().get("hpcl.launch.animation");
+        Object animation = button.getProperties().remove("hpcl.launch.animation");
         if (animation instanceof Animation a) a.stop();
         Object scaleObj = progress.getProperties().get("hpcl.launch.scale");
         if (scaleObj instanceof Scale s) s.setX(0);
@@ -965,11 +964,81 @@ public final class PCLTheme {
         attachButtonHover(item);
     }
 
+    // Only interpolate the existing CSS fill. Preserve radii, insets and the
+    // style origin, so changing themes or clearing a pseudo-class still works.
+    private static void animateSelectionFill(Region item) {
+        item.backgroundProperty().addListener(new javafx.beans.value.ChangeListener<Background>() {
+            private boolean writing;
+            private Animation motion;
+
+            private Color color(Background bg) {
+                if (bg == null || (bg.getFills().isEmpty() && bg.getImages().isEmpty())) return Color.TRANSPARENT;
+                if (bg.getFills().size() == 1 && bg.getImages().isEmpty()
+                        && bg.getFills().get(0).getFill() instanceof Color c) return c;
+                return null;
+            }
+
+            @Override
+            public void changed(javafx.beans.value.ObservableValue<? extends Background> property,
+                                Background before, Background after) {
+                if (writing || item.backgroundProperty().isBound()) return;
+                if (motion != null) {
+                    motion.pause();
+                    motion = null;
+                }
+                if (item.getScene() == null || item.getWidth() <= 0 || !AnimationUtils.isAnimationEnabled()) return;
+                Color a = color(before);
+                Color b = color(after);
+                if (a == null || b == null || a.equals(b) || (a.getOpacity() == 0 && b.getOpacity() == 0)) return;
+                BackgroundFill shape = (after == null || after.getFills().isEmpty() ? before : after).getFills().get(0);
+                Color from = a.getOpacity() == 0 ? b.deriveColor(0, 1, 1, 0) : a;
+                Color to = b.getOpacity() == 0 ? a.deriveColor(0, 1, 1, 0) : b;
+                @SuppressWarnings("unchecked")
+                var style = (javafx.css.StyleableProperty<Background>) item.backgroundProperty();
+                var origin = style.getStyleOrigin();
+                motion = new javafx.animation.Transition() {
+                    {
+                        setCycleDuration(Duration.millis(160));
+                        setInterpolator(Interpolator.EASE_BOTH);
+                    }
+
+                    @Override protected void interpolate(double fraction) {
+                        if (motion != this || item.backgroundProperty().isBound()) return;
+                        writing = true;
+                        try {
+                            style.applyStyle(origin, fraction >= 1 ? after : new Background(
+                                    new BackgroundFill(from.interpolate(to, fraction), shape.getRadii(), shape.getInsets())));
+                        } finally {
+                            writing = false;
+                        }
+                    }
+                };
+                motion.setOnFinished(e -> motion = null);
+                writing = true;
+                try {
+                    style.applyStyle(origin, before);
+                } finally {
+                    writing = false;
+                }
+                motion.play();
+            }
+        });
+    }
+
     public static void attachButtonHover(Node node) {
         if (node == null || node.getProperties().putIfAbsent("hpcl.press", true) != null) return;
-        node.pressedProperty().addListener((obs, old, pressed) -> {
-            if (!node.opacityProperty().isBound()) fade(node, pressed ? 0.88 : 1, 75, null);
-        });
+        if (node instanceof Region item && (node.getStyleClass().contains(NAV_ITEM)
+                || node.getStyleClass().contains("hpcl-type-badge")
+                || node.getStyleClass().contains("hpcl-hub-nav-item")
+                || node.getStyleClass().contains("navigation-drawer-item"))) {
+            animateSelectionFill(item);
+        }
+        Runnable update = () -> {
+            if (!node.opacityProperty().isBound() && !node.getProperties().containsKey("hpcl.launch.animation"))
+                fade(node, node.isPressed() ? 0.82 : node.isHover() ? 0.96 : 1, node.isPressed() ? 85 : 120, null);
+        };
+        node.hoverProperty().addListener(o -> update.run());
+        node.pressedProperty().addListener(o -> update.run());
     }
 
     /// Collects the same granularity of controls as PCL's `GetAllAnimControls`:
@@ -1028,18 +1097,27 @@ public final class PCLTheme {
     }
 
     public static void playSidebarEnter(Node sidebar) {
-        if (sidebar != null) fade(sidebar, 1, 95, null);
+        if (sidebar == null || sidebar.getScene() == null || !AnimationUtils.isAnimationEnabled()) return;
+        if (!sidebar.getProperties().containsKey("hpcl.fade")) sidebar.setOpacity(0.72);
+        fade(sidebar, 1, 165, null);
     }
 
     public static void playDialogEnter(Node dialog) {
         if (dialog == null) return;
-        dialog.setOpacity(0.75);
-        fade(dialog, 1, 100, null);
+        if (!dialog.getProperties().containsKey("hpcl.fade")) {
+            dialog.setOpacity(0.35);
+            dialog.setTranslateY(9);
+        }
+        move(dialog, dialog.translateYProperty(), 0, 175);
+        fade(dialog, 1, 175, null);
     }
 
     public static void playDialogExit(Node dialog, Runnable onFinished) {
         if (dialog == null) onFinished.run();
-        else fade(dialog, 0, 90, onFinished);
+        else {
+            move(dialog, dialog.translateYProperty(), 6, 155);
+            fade(dialog, 0, 155, onFinished);
+        }
     }
 
     /// PCL2 `Controls/MyTextButton.vb:28-32`: on a text change, fade the old
@@ -1048,9 +1126,14 @@ public final class PCLTheme {
     /// A guard key on the node prevents overlapping swaps from piling up
     /// Timelines when a label is refreshed rapidly.
     public static void playTextSwap(Label label, String text) {
-        if (label == null || label.getText().equals(text)) return;
-        Object previous = label.getProperties().get("hpcl.text.swap");
-        if (previous instanceof Timeline running) running.stop();
+        if (label == null) return;
+        Object previous = label.getProperties().remove("hpcl.text.swap");
+        if (previous instanceof Timeline running) running.pause();
+        if (java.util.Objects.equals(label.getText(), text)) {
+            if (previous != null) fade(label, 1, 100, null);
+            return;
+        }
+        if (label.getProperties().remove("hpcl.fade") instanceof Animation old) old.pause();
         if (!AnimationUtils.isAnimationEnabled() || label.getScene() == null) {
             label.setText(text);
             label.setOpacity(1);
@@ -1115,20 +1198,33 @@ public final class PCLTheme {
         dispose.play();
     }
 
-    /// PCL `MyListItem.Checked` animation: the selection bar grows in two
-    /// OutFluent / OutBack segments (200ms + 300ms) and the foreground moves
-    /// to ColorBrush3/2 (200ms); unchecking shrinks it over 120ms InFluent.
-    /// JavaFX has no grid-length tween, so we animate a Region's scaleY.
+    /// Fade the selected marker in place, including interrupted deselection.
     public static void playListItemChecked(Region bar, boolean checked) {
         if (bar == null) return;
         if (checked) bar.setVisible(true);
-        fade(bar, checked ? 1 : 0, 90, () -> bar.setVisible(checked));
+        fade(bar, checked ? 1 : 0, 165, () -> bar.setVisible(checked));
     }
 
-    /// Let the parent compute the final size in one layout pass.
+    /// For callers changing content in place, clip expansion to the natural size.
     public static void playCardHeight(Region card, double delta, Runnable onFinished) {
-        if (card != null) card.setPrefHeight(Region.USE_COMPUTED_SIZE);
-        if (onFinished != null) onFinished.run();
+        if (card == null) return;
+        if (card.getProperties().remove("hpcl.height") instanceof Timeline old) old.pause();
+        double from = card.getHeight();
+        if (card.getScene() == null || !AnimationUtils.isAnimationEnabled() || Math.abs(delta) < 1) {
+            card.setPrefHeight(Region.USE_COMPUTED_SIZE);
+            if (onFinished != null) onFinished.run();
+            return;
+        }
+        card.setPrefHeight(from);
+        Timeline change = new Timeline(new KeyFrame(Duration.millis(200),
+                new KeyValue(card.prefHeightProperty(), Math.max(0, from + delta), Interpolator.EASE_BOTH)));
+        card.getProperties().put("hpcl.height", change);
+        change.setOnFinished(e -> {
+            if (!card.getProperties().remove("hpcl.height", change)) return;
+            card.setPrefHeight(Region.USE_COMPUTED_SIZE);
+            if (onFinished != null) onFinished.run();
+        });
+        change.play();
     }
 
     public static void playStackEnter(javafx.scene.layout.Pane pane) {

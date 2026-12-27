@@ -85,7 +85,17 @@ jobs:
           javac --add-modules javafx.controls -cp "$jar" -d "$home" config/ui/NavigationSmoke.java
           cd "$home"
           export HOME="$home"
-          timeout 35s xvfb-run -a -s '-screen 0 1440x900x24' java --add-modules javafx.controls,javafx.fxml,javafx.swing \
+          # The classpath smoke runner does not inherit java -jar's Add-Opens.
+          mapfile -t opens < <(python3 - "$jar" <<'PY'
+          import sys, zipfile
+          from email.parser import BytesParser
+          with zipfile.ZipFile(sys.argv[1]) as jar:
+              manifest = jar.read('META-INF/MANIFEST.MF').replace(b'\r\n ', b'').replace(b'\n ', b'')
+          for package in BytesParser().parsebytes(manifest).get('Add-Opens', '').split():
+              print('--add-opens=' + package + '=ALL-UNNAMED')
+          PY
+          )
+          timeout 35s xvfb-run -a -s '-screen 0 1440x900x24' java "${opens[@]}" --add-modules javafx.controls,javafx.fxml,javafx.swing \
             -Dprism.order=sw -Duser.home="$home" -cp ".:$jar" NavigationSmoke
   smoke:
     needs: package
