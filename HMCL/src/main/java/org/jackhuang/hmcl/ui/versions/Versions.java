@@ -78,7 +78,7 @@ public final class Versions {
         }
     }
 
-    public static void downloadModpackImpl(DownloadProvider downloadProvider, HMCLGameRepository repository, String version, RemoteAddon mod, RemoteAddon.Version file) {
+    public static void downloadModpackImpl(DownloadProvider downloadProvider, HMCLGameRepository repository, String version, RemoteAddon mod, RemoteAddon.GameInstanceManifest file) {
         Path modpack;
         List<URI> downloadURLs;
         try {
@@ -166,7 +166,7 @@ public final class Versions {
     }
 
     public static void installFromJson(HMCLGameRepository repository, Path file) {
-        Version version;
+        GameInstanceManifest version;
         try {
             version = repository.readVersionJson(file);
         } catch (Exception e) {
@@ -178,7 +178,7 @@ public final class Versions {
             handler.resolve();
 
             DefaultDependencyManager dependencyManager = repository.getDependency();
-            Version newVersion = version.setId(result).setJar(result);
+            GameInstanceManifest newVersion = version.setId(result).setJar(result);
 
             Controllers.taskDialog(
                     Task.allOf(new GameDownloadTask(dependencyManager, null, newVersion),

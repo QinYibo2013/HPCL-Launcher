@@ -30,7 +30,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
-import org.jackhuang.hmcl.game.Version;
+import org.jackhuang.hmcl.game.GameInstanceManifest;
 import org.jackhuang.hmcl.setting.GameDirectoryManager;
 import org.jackhuang.hmcl.ui.Controllers;
 import org.jackhuang.hmcl.ui.SVG;
@@ -122,7 +122,7 @@ public final class PCLVersionSelectPage extends StackPane implements DecoratorPa
                 var versions = GameDirectoryManager.getSelectedRepository().getVersions();
                 String selected = GameDirectoryManager.getSelectedRepository().getSelectedInstance();
                 List<String> visibleIds = new ArrayList<>();
-                for (Version v : versions) {
+                for (GameInstanceManifest v : versions) {
                     if (v.isHidden()) continue;
                     visibleIds.add(v.getId());
                     VBox card = cardCache.get(v.getId());
@@ -155,7 +155,7 @@ public final class PCLVersionSelectPage extends StackPane implements DecoratorPa
         wait.play();
     }
 
-    private static VBox versionCard(Version version, boolean selected) {
+    private static VBox versionCard(GameInstanceManifest version, boolean selected) {
         VBox card = new VBox(6);
         card.getStyleClass().addAll("hpcl-flow-card", "hpcl-version-card");
         card.setPadding(new Insets(12, 16, 13, 16));

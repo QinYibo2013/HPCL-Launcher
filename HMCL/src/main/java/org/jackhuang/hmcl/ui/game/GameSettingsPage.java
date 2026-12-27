@@ -2801,7 +2801,7 @@ public final class GameSettingsPage<S extends GameSettings> extends StackPane
                     }
                     return first;
                 }
-                Version version = id != null && repo != null ? repo.getResolvedVersion(id) : null;
+                GameInstanceManifest version = id != null && repo != null ? repo.getResolvedVersion(id) : null;
                 if (type == JavaVersionType.VERSION && versionText != null && !versionText.isBlank()) {
                     int major = Integer.parseInt(versionText);
                     return JavaManager.findSuitableJava(JavaManager.getAllJava().stream()

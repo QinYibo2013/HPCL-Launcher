@@ -302,7 +302,7 @@ public class DownloadPage extends DecoratorAnimatedPage implements DecoratorPage
         public void start(SettingsMap settings) {
             settings.put(ModpackPage.GAME_DIRECTORY, repository.getGameDirectory());
             settings.put(ModpackPage.REPOSITORY, repository);
-            settings.put(LibraryAnalyzer.LibraryType.MINECRAFT.getPatchId(), gameVersion);
+            settings.put(GameComponentType.MINECRAFT.getPatchId(), gameVersion);
         }
 
         private Task<Void> finishVersionDownloadingAsync(SettingsMap settings) {
@@ -310,10 +310,10 @@ public class DownloadPage extends DecoratorAnimatedPage implements DecoratorPage
 
             String name = (String) settings.get("name");
             builder.name(name);
-            builder.gameVersion(((RemoteVersion) settings.get(LibraryAnalyzer.LibraryType.MINECRAFT.getPatchId())).getGameVersion());
+            builder.gameVersion(((RemoteVersion) settings.get(GameComponentType.MINECRAFT.getPatchId())).getGameVersion());
 
             settings.asStringMap().forEach((key, value) -> {
-                if (!LibraryAnalyzer.LibraryType.MINECRAFT.getPatchId().equals(key)
+                if (!GameComponentType.MINECRAFT.getPatchId().equals(key)
                         && value instanceof RemoteVersion remoteVersion)
                     builder.version(remoteVersion);
             });

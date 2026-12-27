@@ -22,7 +22,7 @@ import org.jackhuang.hmcl.util.gson.JsonUtils;
 import org.jackhuang.hmcl.game.*;
 import org.jackhuang.hmcl.util.StringUtils;
 import java.util.zip.ZipEntry;
-import org.jackhuang.hmcl.download.LibraryAnalyzer;
+import org.jackhuang.hmcl.game.GameComponentAnalyzer;
 import org.jackhuang.hmcl.game.GameJavaVersion;
 import org.jackhuang.hmcl.game.HMCLGameRepository;
 import org.jackhuang.hmcl.util.versioning.GameVersionNumber;
@@ -59,7 +59,7 @@ final class CompatPackage {
     static CompatPackage describe(HMCLGameRepository repo, String id, InstanceExecutable.Contents selected,
                                   @Nullable String jvm, @Nullable String gameArgs, @Nullable Integer memory) throws Exception {
         String game=repo.getGameVersion(id).orElseThrow(()->new IOException("无法识别 Minecraft 版本"));
-        var marks=LibraryAnalyzer.analyze(repo.getResolvedPreservingPatchesVersion(id),game);
+        var marks=GameComponentAnalyzer.analyze(repo.getResolvedPreservingPatchesVersion(id),game);
         List<String> names=new ArrayList<>();
         for(var mark:marks) if(!"game".equals(mark.getLibraryId()))
             names.add(mark.getLibraryId()+" "+mark.getLibraryVersion());
@@ -74,7 +74,7 @@ final class CompatPackage {
     }
 
     static int requiredJava(GameRepository repo, String id, String game) {
-        Version v = repo.getVersion(id).resolve(repo);
+        GameInstanceManifest v = repo.getVersion(id).resolve(repo);
         var req = v.getJavaVersion();
         var fallback = GameJavaVersion.getMinimumJavaVersion(GameVersionNumber.asGameVersion(game));
         int min = Math.max(req == null ? 8 : req.majorVersion(), fallback == null ? 8 : fallback.majorVersion());
@@ -91,7 +91,7 @@ final class CompatPackage {
 
     static CompatPackage resolve(GameRepository repo,String id,String title,String game,String loader,
                                  @Nullable String jvm,@Nullable String gameArgs,@Nullable Integer memory) throws IOException {
-        Version v=repo.getVersion(id).resolve(repo);
+        GameInstanceManifest v=repo.getVersion(id).resolve(repo);
         if(v.getMainClass()==null)throw new IOException("游戏没有可用的 Main Class");
         int min=requiredJava(repo,id,game);
         String index=v.getAssetIndex().getId();
@@ -172,7 +172,7 @@ final class CompatPackage {
         }
     }
 
-    private void library(GameRepository repo,Version v,Library lib)throws IOException{
+    private void library(GameRepository repo,GameInstanceManifest v,Library lib)throws IOException{
         if(!windows(lib.getRules()))return;
         var json=JsonUtils.GSON.toJsonTree(lib).getAsJsonObject();
         var natives=json.getAsJsonObject("natives");

@@ -1,20 +1,5 @@
-/*
- * Hello Minecraft! Launcher
- * Copyright (C) 2026 huangyuhui <huanghongxun2008@126.com> and contributors
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: Copyright (C) 2026 The HMCL Authors
+// SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-HMCL
 package org.jackhuang.hmcl.modpack.curse;
 
 import com.google.gson.annotations.SerializedName;
@@ -26,43 +11,28 @@ import org.jackhuang.hmcl.util.Immutable;
  * https://addons-ecs.forgesvc.net/api/v2/addon/&lt;projectID&gt;/file/&lt;fileID&gt;
  */
 @Immutable
-public final class CurseMetaMod {
-    @SerializedName(value = "Id", alternate = "id")
-    private final int id;
+public record CurseMetaMod(@SerializedName(value = "Id", alternate = "id") int id,
+                           @SerializedName(value = "FileName", alternate = "fileName") String fileName,
+                           @SerializedName(value = "FileNameOnDisk") String fileNameOnDisk,
+                           @SerializedName(value = "DownloadURL", alternate = "downloadUrl") String downloadURL) {
 
-    @SerializedName(value = "FileName", alternate = "fileName")
-    private final String fileName;
-
-    @SerializedName(value = "FileNameOnDisk")
-    private final String fileNameOnDisk;
-
-    @SerializedName(value = "DownloadURL", alternate = "downloadUrl")
-    private final String downloadURL;
-
-    public CurseMetaMod() {
-        this(0, "", "", "");
-    }
-
-    public CurseMetaMod(int id, String fileName, String fileNameOnDisk, String downloadURL) {
-        this.id = id;
-        this.fileName = fileName;
-        this.fileNameOnDisk = fileNameOnDisk;
-        this.downloadURL = downloadURL;
-    }
-
-    public int getId() {
+    @Override
+    public int id() {
         return id;
     }
 
-    public String getFileName() {
+    @Override
+    public String fileName() {
         return fileName;
     }
 
-    public String getFileNameOnDisk() {
+    @Override
+    public String fileNameOnDisk() {
         return fileNameOnDisk;
     }
 
-    public String getDownloadURL() {
+    @Override
+    public String downloadURL() {
         return downloadURL;
     }
 }

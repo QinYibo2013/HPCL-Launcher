@@ -152,7 +152,7 @@ public final class InstanceExecutable {
             release.setAccessibleText("整合包版本");
             location.setAccessibleText("输出位置");
             String minecraft = repository.getGameVersion(version).orElse(version);
-            var analyzer = org.jackhuang.hmcl.download.LibraryAnalyzer.analyze(
+            var analyzer = org.jackhuang.hmcl.game.GameComponentAnalyzer.analyze(
                     repository.getResolvedPreservingPatchesVersion(version), minecraft);
             List<String> components = new ArrayList<>(List.of("Minecraft " + minecraft));
             for (var mark : analyzer) {
@@ -607,7 +607,7 @@ public final class InstanceExecutable {
                                @Nullable String language, ExportProgress progress) throws Exception {
         progress.phase("正在分析游戏实例");
         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
-        var analyzer = org.jackhuang.hmcl.download.LibraryAnalyzer.analyze(
+        var analyzer = org.jackhuang.hmcl.game.GameComponentAnalyzer.analyze(
                 repository.getResolvedPreservingPatchesVersion(version), repository.getGameVersion(version).orElse(null));
         if (!compat) for (var component : analyzer) {
             if (!Set.of("game", "forge", "neoforge", "fabric", "quilt").contains(component.getLibraryId()))

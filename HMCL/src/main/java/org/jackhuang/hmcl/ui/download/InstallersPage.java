@@ -18,7 +18,8 @@
 package org.jackhuang.hmcl.ui.download;
 
 import org.jackhuang.hmcl.download.DownloadProvider;
-import org.jackhuang.hmcl.download.LibraryAnalyzer;
+import org.jackhuang.hmcl.game.GameComponentAnalyzer;
+import org.jackhuang.hmcl.game.GameComponentType;
 import org.jackhuang.hmcl.download.RemoteVersion;
 import org.jackhuang.hmcl.game.HMCLGameRepository;
 import org.jackhuang.hmcl.ui.Controllers;
@@ -115,12 +116,12 @@ public class InstallersPage extends AbstractInstallersPage {
         StringBuilder nameBuilder = new StringBuilder(getTitle());
 
         for (InstallerItem library : group.getLibraries()) {
-            String libraryId = library.getLibraryId().replace(LibraryAnalyzer.LibraryType.MINECRAFT.getPatchId(), "");
+            String libraryId = library.getLibraryId().replace(GameComponentType.MINECRAFT.getPatchId(), "");
             if (!controller.getSettings().containsKey(libraryId)) {
                 continue;
             }
 
-            LibraryAnalyzer.LibraryType libraryType = LibraryAnalyzer.LibraryType.fromPatchId(libraryId);
+            GameComponentType libraryType = GameComponentType.fromPatchId(libraryId);
 
             if (libraryType != null) {
                 String loaderName = switch (libraryType) {
