@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory(prefix='中文 游戏 & ') as base:
     exe=Path(base)/'26.2-Fabric 0.19.3.exe'
     shutil.copyfile(sys.argv[1],exe)
     data=exe.read_bytes()
-    assert data.endswith(b'HPCLD02!') and b'HPCL.jar' not in data and b'HPCL.exe' not in data
+    assert data.endswith(b'HPCLD03!') and b'HPCL.jar' not in data and b'HPCL.exe' not in data
     assert b'org.jackhuang.hmcl.Main' not in data and b'sample.GameProbe' in data
     result=Path(base)/'result.txt'
     bundled = Path(sys.argv[1]).name == 'bundled.exe'

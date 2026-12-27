@@ -114,6 +114,20 @@ public class Fixture {
             }
         }
         var icon=new ExeIcon(Fixture.class.getResourceAsStream("/assets/default-game.ico"),false);
+        if (args.length == 1) {
+            Path standard = dir.resolve("standard.exe");
+            Path current = Path.of(InstanceExecutable.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            InstanceExecutable.write(current,zip,null,"local",false,standard,icon,new ExportProgress(false,false,false,false));
+            ExportProgress.verify(standard,false,null);
+            try (var packed = new java.util.zip.ZipFile(standard.toFile())) {
+                var embedded = packed.getInputStream(packed.getEntry("HPCL.exe")).readAllBytes();
+                var jar = Files.readAllBytes(current);
+                if (embedded.length < jar.length || !java.util.Arrays.equals(embedded,embedded.length-jar.length,embedded.length,jar,0,jar.length))
+                    throw new AssertionError("Standard bootstrap embedded a different JAR");
+            }
+            Files.delete(standard);
+            System.out.println("Standard EXE embeds identical launcher");
+        }
         if(args.length>1) {
             var runtime=PortableJava.find(plan.minimum,System.out::println,()->false);
             Path jre=Files.createDirectory(dir.resolve("runtime"));

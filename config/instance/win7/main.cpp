@@ -80,7 +80,7 @@ struct Session {
         SetWindowTextW(w,package.title.c_str());
         SetDlgItemTextW(w,102,package.title.c_str());
         SetDlgItemTextW(w,103,(L"Minecraft "+package.game+L" · "+package.loader).c_str());
-        SetDlgItemTextW(w,109,(os+L"\r\n游戏需要 64 位 Java ≥ "+to_wstring(package.minimum)).c_str());
+        SetDlgItemTextW(w,109,(os+L"\r\n游戏需要 64 位 "+package.javaRequirement()).c_str());
         HICON icon=LoadIconW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(1));
         for(auto& e:package.entries)if(e.name==L"icon.png"&&e.size){
             Bytes bytes(e.size);seek(package.file,e.offset);readAll(package.file,bytes.data(),DWORD(e.size));
@@ -162,12 +162,11 @@ struct Session {
                 cancelled(cancel);
                 if(probe(r,cancel)){
                     details+=r.summary()+L"\r\n";
-                    if(r.major>=package.minimum&&(game.exe.empty()||r.major<game.major))game=r;
+                    if(r.major>=package.minimum&&r.major<=package.maximum&&(game.exe.empty()||r.major<game.major))game=r;
                     if(game.major==package.minimum)break;
                 }else details+=L"无法运行或架构不符 · "+r.exe+L"\r\n";
             }
-            if(game.exe.empty())fail(L"未检测到符合要求的 Java，此游戏需要 64 位 Java "+
-                to_wstring(package.minimum)+L" 或更高版本。",ERROR_BAD_ENVIRONMENT);
+            if(game.exe.empty())fail(L"未检测到符合要求的 Java，此游戏需要 64 位 "+package.javaRequirement()+L"。",ERROR_BAD_ENVIRONMENT);
             return;
         }
         prepare(package,cancel,false,progress);

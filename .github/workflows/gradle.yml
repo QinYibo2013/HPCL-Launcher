@@ -61,3 +61,31 @@ jobs:
             java -cp "probe:$jar" org.jackhuang.hmcl.ui.export.Fixture fixture bundle
           fi
           sha256sum HMCL/build/libs/HPCL-*.jar
+      - uses: actions/upload-artifact@v7
+        with:
+          name: direct-fixture
+          path: fixture/*.exe
+          retention-days: 1
+
+  smoke:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/download-artifact@v7
+        with:
+          name: direct-fixture
+      - name: Native Windows direct launch on plain Java
+        env:
+          PYTHONUTF8: '1'
+        run: |
+          python config/instance/win7/smoke.py direct.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (Test-Path bundled.exe) { python config/instance/win7/smoke.py bundled.exe }

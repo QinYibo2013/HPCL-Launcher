@@ -162,7 +162,7 @@ final class ExportProgress {
             file.seek(file.length() - 16);
             long length = file.readLong();
             if (length <= 0 || length > (16 << 20) || length + 48 >= file.length()
-                    || file.readLong() != 0x4850434c44303221L) throw new IOException("兼容模式清单损坏");
+                    || file.readLong() != 0x4850434c44303321L) throw new IOException("兼容模式清单损坏");
             file.seek(file.length() - 48 - length);
             byte[] data = new byte[(int) length], hash = new byte[32];
             file.readFully(data);

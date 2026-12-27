@@ -736,7 +736,7 @@ public final class InstanceExecutable {
     }
 
     /// Appends a fixed-name archive to the native bootstrap. A JAR receives HPCL's normal native launcher prefix.
-    private static void write(Path launcher, Path pack, @Nullable Path runtime, String strategy, boolean portable, Path output, ExeIcon icon, ExportProgress progress) throws IOException {
+    static void write(Path launcher, Path pack, @Nullable Path runtime, String strategy, boolean portable, Path output, ExeIcon icon, ExportProgress progress) throws IOException {
         progress.phase("正在处理 EXE 图标");
         try (var raw = new BufferedOutputStream(Files.newOutputStream(output))) {
             try (var stub = Objects.requireNonNull(ExeIcon.class.getResourceAsStream("/assets/instance-bootstrap.exe"))) {

@@ -42,14 +42,17 @@ import java.util.zip.ZipFile;
 final class CompatPackage {
     ExportProgress progress = new ExportProgress(false, false, false, true);
     final String title, minecraft, loader, version, mainClass, assetIndex;
-    final int minimum;
+    final int minimum, maximum;
+    final String releaseType;
     final List<String> vm = new ArrayList<>(), args = new ArrayList<>(), cp = new ArrayList<>();
     final Map<String,Path> payload = new LinkedHashMap<>();
     final Map<Path, Library> nativeJars = new LinkedHashMap<>();
 
-    CompatPackage(String title,String game,String loader,String version,String main,String index,int minimum) throws IOException {
+    CompatPackage(String title,String game,String loader,String version,String main,String index,int minimum,int maximum,String releaseType) throws IOException {
         this.title=title; this.minecraft=game; this.loader=loader; this.version=version;
         this.mainClass=main; this.assetIndex=index; this.minimum=minimum;
+        this.maximum=maximum; this.releaseType=releaseType;
+        if (minimum > maximum || minimum < 1 || maximum > 255) throw new IOException("当前游戏和加载器的 Java 要求冲突");
         if(!main.matches("[A-Za-z_$][A-Za-z0-9_.$]*") || main.startsWith("org.jackhuang.hmcl.") || main.startsWith("javafx."))
             throw new IOException("无效的游戏主类");
         if(!InstanceExecutable.safeName(index) || !InstanceExecutable.safeName(version))
@@ -76,18 +79,18 @@ final class CompatPackage {
     }
 
     static int requiredJava(GameRepository repo, String id, String game) {
-        var v = repo.getInstance(new GameInstanceID(id)).getResolvedManifest();
-        var req = v.javaVersion();
-        var fallback = GameJavaVersion.getMinimumJavaVersion(GameVersionNumber.asGameVersion(game));
-        int min = Math.max(req == null ? 8 : req.majorVersion(), fallback == null ? 8 : fallback.majorVersion());
-        for (var lib : v.getLibraries()) {
-            var path = lib.getPath().replace('\\','/');
-            if (path.startsWith("com/cleanroommc/cleanroom/")) {
-                String[] parts = path.split("/");
-                if (parts.length > 4) min = Math.max(min, GameJavaVersion.getCleanroomJavaVersion(parts[3]).majorVersion());
-            }
-            if (path.startsWith("net/neoforged/neoforge/")) min = Math.max(min,17);
-        }
+        return minimumJava(repo.getInstance(new GameInstanceID(id)), GameVersionNumber.asGameVersion(game));
+    }
+
+    private static int minimumJava(GameInstance instance, GameVersionNumber number) {
+        var manifest = instance.getResolvedManifest();
+        var java = manifest.javaVersion() != null ? manifest.javaVersion() : GameJavaVersion.getMinimumJavaVersion(number);
+        int min = Math.max(8, java == null ? 8 : java.majorVersion());
+        var components = instance.getAnalyzer();
+        String cleanroom = components.getVersion(GameComponentType.CLEANROOM);
+        if (cleanroom != null && JavaVersionConstraint.CLEANROOM.appliesToVersion(number, manifest, null, components))
+            min = Math.max(min, GameJavaVersion.getCleanroomJavaVersion(cleanroom).majorVersion());
+        if (components.has(GameComponentType.NEO_FORGE)) min = Math.max(min, 17);
         return min;
     }
 
@@ -96,9 +99,11 @@ final class CompatPackage {
         var instance = repo.getInstance(new GameInstanceID(id));
         var v = LaunchManifestNormalizer.repairForLaunch(instance.getResolvedManifest());
         if(v.mainClass()==null)throw new IOException("游戏没有可用的 Main Class");
-        int min=requiredJava(repo,id,game);
+        var number = GameVersionNumber.asGameVersion(game);
+        int min = minimumJava(instance, number);
+        int max = JavaVersionConstraint.LAUNCH_WRAPPER.appliesToVersion(number, v, null, instance.getAnalyzer()) ? 8 : 255;
         String index=v.getAssetIndex().getId();
-        var p=new CompatPackage(title,game,loader,id,v.mainClass(),index,min);
+        var p=new CompatPackage(title,game,loader,id,v.mainClass(),index,min,max, v.type() == null ? "release" : v.type().getId());
         var bySource = new LinkedHashMap<String, String>();
         for (Library lib : v.getLibraries()) p.library(instance, lib, bySource);
         var paths = DefaultLauncher.collectClasspath(instance, v, lib -> windows(lib.rules())
@@ -368,12 +373,15 @@ final class CompatPackage {
         field(table, mainClass);
         field(table, version);
         field(table, assetIndex);
+                field(table, releaseType);
+                field(table, org.jackhuang.hmcl.util.io.JarUtils.getAttribute("hmcl.version", "HPCL"));
         fields(table,vm);
         fields(table,args);
         fields(table,cp);
         if(files.size()>120000)throw new IOException("游戏文件过多");
         table.writeInt(portable ? 1 : 0);
         table.writeInt(minimum);
+                table.writeInt(maximum);
         table.writeInt(files.size());
         table.writeLong(prefix);
         byte[] buffer = new byte[262144];
@@ -406,6 +414,6 @@ final class CompatPackage {
         out.write(data);
         out.write(sha256().digest(data));
         out.writeLong(data.length);
-        out.writeBytes("HPCLD02!");
+        out.writeBytes("HPCLD03!");
     }
 }
