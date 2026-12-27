@@ -38,7 +38,7 @@ jobs:
           fi
           echo "::add-mask::$HPCL_BUILD_MICROSOFT_CLIENT_ID"
           export HPCL_BUILD_MICROSOFT_CLIENT_ID
-          ./gradlew :HMCL:shadowJar -PbuildCompat=true --no-daemon --console=plain
+          ./gradlew :HMCL:makeDeb :HMCLCore:compileTestJava -PbuildCompat=true --no-daemon --console=plain
           python3 - <<'PY'
           import glob, os, zipfile
           jar, = glob.glob('HMCL/build/libs/HPCL-*.jar')
@@ -61,4 +61,3 @@ jobs:
             java -cp "probe:$jar" org.jackhuang.hmcl.ui.export.Fixture fixture bundle
           fi
           sha256sum HMCL/build/libs/HPCL-*.jar
-          ./gradlew :HMCL:compileTestJava :HMCLCore:compileTestJava --no-daemon --console=plain
