@@ -90,7 +90,7 @@ public final class TerracottaMetadata {
             }
 
             Stream<String> stream = downloads.stream(), streamCN = downloadsCN.stream();
-            List<URI> links = (LocaleUtils.IS_CHINA_MAINLAND ? Stream.concat(streamCN, stream) : Stream.concat(stream, streamCN))
+            List<URI> links = ("CN".equalsIgnoreCase(org.jackhuang.hmcl.util.RegionUtils.MACHINE_REGION) ? Stream.concat(streamCN, stream) : Stream.concat(stream, streamCN))
                     .map(link -> URI.create(options.replace(link)))
                     .toList();
 

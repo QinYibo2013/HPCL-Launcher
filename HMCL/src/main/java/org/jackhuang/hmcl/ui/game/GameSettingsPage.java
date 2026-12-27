@@ -831,7 +831,7 @@ public final class GameSettingsPage<S extends GameSettings> extends StackPane
             nativeLibrarySettings.getContent().add(noNativesPatchPane);
             noNativesPatchPane.setTitle(i18n("settings.advanced.dont_patch_natives"));
 
-            var useNativeGLFWPane = createIndependentBooleanButton(GameSettings::useNativeGLFWProperty);
+            var useNativeGLFWPane = createIndependentBooleanButton(GameSettings::useNativeGLFWorSDLProperty);
             nativeLibrarySettings.getContent().add(useNativeGLFWPane);
             useNativeGLFWPane.setTitle(i18n("settings.advanced.use_native_glfw"));
             useNativeGLFWPane.setSubtitle(i18n("settings.advanced.linux_freebsd_only"));
@@ -2638,10 +2638,10 @@ public final class GameSettingsPage<S extends GameSettings> extends StackPane
         if (instanceId != null) {
             this.currentGameVersionNumber.set(GameVersionNumber.asGameVersion(repository.getGameVersion(instanceId)));
 
-            @Nullable GameSettings.Instance setting = repository.getInstanceGameSettingsOrCreate(instanceId);
+            @Nullable GameSettings.Instance setting = repository.require(instanceId).getSettingsOrCreate();
             this.currentSetting.set((S) setting);
             setSettingsReadOnly(
-                    setting == null || repository.isInstanceGameSettingsReadOnly(instanceId),
+                    setting == null || repository.require(instanceId).isSettingsReadOnly(),
                     i18n("settings.game.instance_settings.unsupported"),
                     setting != null ? this::forceOverwriteInstanceGameSettings : null);
             loadIcon();
@@ -2699,7 +2699,7 @@ public final class GameSettingsPage<S extends GameSettings> extends StackPane
         }
 
         Controllers.confirmBackupAndOverwrite(i18n("settings.game.instance_settings.unsupported"), () -> {
-            repository.forceOverwriteInstanceGameSettings(instanceId);
+            repository.require(instanceId).forceOverwriteSettings();
             setSettingsReadOnly(false, "");
         });
     }
@@ -2774,7 +2774,7 @@ public final class GameSettingsPage<S extends GameSettings> extends StackPane
         var repo = repository;
         var id = instanceId;
         var gameVersion = currentGameVersionNumber.get();
-        var effective = id != null && repo != null ? repo.getEffectiveGameSettings(id) : resolveEffectiveSetting(setting);
+        var effective = id != null && repo != null ? repo.require(id).getEffectiveSettings() : resolveEffectiveSetting(setting);
         var type = effective.getInheritable(GameSettings::javaTypeProperty);
         boolean automatic = type == JavaVersionType.AUTO || type == JavaVersionType.VERSION;
         if (id == null && automatic) {
@@ -2801,7 +2801,7 @@ public final class GameSettingsPage<S extends GameSettings> extends StackPane
                     }
                     return first;
                 }
-                GameInstanceManifest version = id != null && repo != null ? repo.getResolvedVersion(id) : null;
+                GameInstanceManifest version = id != null && repo != null ? repo.require(id).getResolvedManifest() : null;
                 if (type == JavaVersionType.VERSION && versionText != null && !versionText.isBlank()) {
                     int major = Integer.parseInt(versionText);
                     return JavaManager.findSuitableJava(JavaManager.getAllJava().stream()
@@ -2850,10 +2850,10 @@ public final class GameSettingsPage<S extends GameSettings> extends StackPane
         if (repository == null || instanceId == null)
             return;
 
-        repository.deleteIconFile(instanceId);
-        GameSettings.Instance localGameSettings = repository.getInstanceGameSettingsOrCreate(instanceId);
+        repository.require(instanceId).deleteIconFile();
+        GameSettings.Instance localGameSettings = repository.require(instanceId).getSettingsOrCreate();
         if (localGameSettings != null) {
-            localGameSettings.iconProperty().setValue(VersionIconType.DEFAULT);
+            localGameSettings.iconProperty().setValue(GameInstanceIconType.DEFAULT);
         }
         loadIcon();
     }

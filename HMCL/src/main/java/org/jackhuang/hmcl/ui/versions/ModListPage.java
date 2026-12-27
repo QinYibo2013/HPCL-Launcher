@@ -17,6 +17,7 @@
  */
 package org.jackhuang.hmcl.ui.versions;
 
+
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.collections.ObservableList;
@@ -95,7 +96,7 @@ public final class ModListPage extends ListPageBase<ModListPageSkin.ModInfoObjec
         this.gameVersion = repository.getGameVersion(resolved).orElse(null);
         GameComponentAnalyzer analyzer = GameComponentAnalyzer.analyze(resolved, gameVersion);
         modded.set(analyzer.hasModLoader());
-        loadMods(repository.getModManager(instanceId));
+        loadMods(repository.require(instanceId).getModManager());
     }
 
     private void loadMods(ModManager modManager) {
@@ -232,7 +233,7 @@ public final class ModListPage extends ListPageBase<ModListPageSkin.ModInfoObjec
     }
 
     public void openModFolder() {
-        FXUtils.openFolder(repository.getRunDirectory(instanceId).resolve("mods"));
+        FXUtils.openFolder(repository.require(instanceId).getRunDirectory().resolve("mods"));
     }
 
     public void checkUpdates(Collection<LocalModFile> mods) {

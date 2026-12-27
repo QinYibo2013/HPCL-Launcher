@@ -220,10 +220,13 @@ inline void runGame(const Package& p,const Runtime& game,const S& user,HANDLE ca
     if(root.find(L';')!=S::npos)fail(L"游戏路径不能包含分号");
     for(auto& path:p.classpath){
         if(!cp.empty())cp+=L';';
-        cp+=(p.portable?root+L"\\":S(L"..\\"))+path;
+        cp+=root+L"\\"+path;
     }
     S id=offlineId(user),client=root+L"\\client.jar",libs=root+L"\\libraries";
+    wchar_t language[LOCALE_NAME_MAX_LENGTH]={};
+    if(!GetUserDefaultLocaleName(language,LOCALE_NAME_MAX_LENGTH))lstrcpynW(language,L"en-US",LOCALE_NAME_MAX_LENGTH);
     std::map<S,S> vars={
+        {L"file_separator",L"\\"},{L"language",language},
         {L"auth_player_name",user},{L"auth_uuid",id},{L"auth_access_token",L"0"},{L"auth_session",L"0"},
         {L"user_type",L"legacy"},{L"user_properties",L"{}"},{L"profile_properties",L"{}"},
         {L"clientid",L""},{L"client_id",L""},{L"auth_xuid",L""},{L"xuid",L""},
@@ -232,12 +235,14 @@ inline void runGame(const Package& p,const Runtime& game,const S& user,HANDLE ca
         {L"assets_index_name",p.assetIndex},{L"natives_directory",root+L"\\natives"},
         {L"library_directory",libs},{L"libraries_directory",libs},{L"classpath_separator",L";"},
         {L"classpath",cp},{L"primary_jar",client},{L"primary_jar_name",L"client.jar"},
-        {L"launcher_name",L"HPCL"},{L"launcher_version",L"direct2"},
+        {L"launcher_name",L"HPCL"},{L"launcher_version",L"3.17.3"},
         {L"resolution_width",L"854"},{L"resolution_height",L"480"}};
     std::vector<S> args;
     for(auto& arg:p.jvm)args.push_back(expand(arg,vars));
     args.push_back(p.mainClass);
     for(auto& arg:p.arguments)args.push_back(expand(arg,vars));
+    if(p.mainClass.empty() || p.mainClass.rfind(L"org.jackhuang.hmcl.",0)==0 || p.mainClass.rfind(L"javafx.",0)==0)
+        fail(L"游戏主类无效，请重新导出");
     S cmd=quote(game.exe);
     for(auto& arg:args)cmd+=L" "+quote(arg);
     cancelled(cancel);

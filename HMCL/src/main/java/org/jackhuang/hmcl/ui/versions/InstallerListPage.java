@@ -17,6 +17,7 @@
  */
 package org.jackhuang.hmcl.ui.versions;
 
+
 import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.control.Skin;
@@ -91,7 +92,7 @@ public class InstallerListPage extends ListPageBase<InstallerItem> implements Ve
                 if (libraryVersion != null) {
                     item.versionProperty().set(new InstallerItem.InstalledState(
                             libraryVersion,
-                            analyzer.getLibraryStatus(libraryId) != GameComponentAnalyzer.LibraryMark.LibraryStatus.CLEAR,
+                            analyzer.getLibraryStatus(libraryId) != GameComponentAnalyzer.Mark.LibraryStatus.CLEAR,
                             false
                     ));
                 } else {
@@ -104,7 +105,7 @@ public class InstallerListPage extends ListPageBase<InstallerItem> implements Ve
 
                 item.setOnRemove(() -> repository.getDependency().removeLibraryAsync(version, libraryId)
                         .thenComposeAsync(repository::saveAsync)
-                        .withComposeAsync(repository.refreshVersionsAsync())
+                        .withComposeAsync(repository.refreshAsync())
                         .withRunAsync(Schedulers.javafx(), () -> loadInstance(this.repository, this.versionId))
                         .start());
 
@@ -112,7 +113,7 @@ public class InstallerListPage extends ListPageBase<InstallerItem> implements Ve
             }
 
             // other third-party libraries which are unable to manage.
-            for (GameComponentAnalyzer.LibraryMark mark : analyzer) {
+            for (GameComponentAnalyzer.Mark mark : analyzer) {
                 String libraryId = mark.getLibraryId();
                 String libraryVersion = mark.getLibraryVersion();
                 if ("mcbbs".equals(libraryId))
@@ -126,7 +127,7 @@ public class InstallerListPage extends ListPageBase<InstallerItem> implements Ve
                 installerItem.versionProperty().set(new InstallerItem.InstalledState(libraryVersion, false, false));
                 installerItem.setOnRemove(() -> repository.getDependency().removeLibraryAsync(version, libraryId)
                         .thenComposeAsync(repository::saveAsync)
-                        .withComposeAsync(repository.refreshVersionsAsync())
+                        .withComposeAsync(repository.refreshAsync())
                         .withRunAsync(Schedulers.javafx(), () -> loadInstance(this.repository, this.versionId))
                         .start());
 
@@ -145,7 +146,7 @@ public class InstallerListPage extends ListPageBase<InstallerItem> implements Ve
     private void doInstallOffline(Path file) {
         Task<?> task = repository.getDependency().installLibraryAsync(version, file)
                 .thenComposeAsync(repository::saveAsync)
-                .thenComposeAsync(repository.refreshVersionsAsync());
+                .thenComposeAsync(repository.refreshAsync());
         task.setName(i18n("install.installer.install_offline"));
         TaskExecutor executor = task.executor(new TaskListener() {
             @Override

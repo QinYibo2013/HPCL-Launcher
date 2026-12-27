@@ -28,7 +28,7 @@ import static org.jackhuang.hmcl.util.i18n.I18n.i18n;
 public record LaunchShortcut(GameDirectoryID directory, String version, @Nullable String world) {
     /// Reject paths even if the command line was supplied by another program.
     public LaunchShortcut {
-        if (!HMCLGameRepository.isValidVersionId(version) || !isChild(version)
+        if (!HMCLGameRepository.isValidInstanceId(version) || !isChild(version)
                 || world != null && !isChild(world))
             throw new IllegalArgumentException("Invalid launch target");
     }

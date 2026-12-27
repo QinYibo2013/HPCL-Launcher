@@ -56,7 +56,7 @@ public enum ModTranslations {
         }
     };
 
-    public static ModTranslations getTranslationsByRepositoryType(RemoteAddonRepository.Type type) {
+    public static ModTranslations getTranslationsByRepositoryType(org.jackhuang.hmcl.addon.RemoteAddon.Type type) {
         return switch (type) {
             case MOD -> MOD;
             case MODPACK -> MODPACK;

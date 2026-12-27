@@ -874,7 +874,7 @@ public final class Controllers {
                     break;
                 case "hmcl://game/launch":
                     var repository = GameDirectoryManager.getSelectedRepository();
-                    Versions.launch(repository, repository.getSelectedInstance(), LauncherHelper::setKeep);
+                    Versions.launch(repository, repository.selectedId(), LauncherHelper::setKeep);
                     break;
             }
         } else {

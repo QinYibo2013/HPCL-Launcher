@@ -17,6 +17,7 @@
  */
 package org.jackhuang.hmcl.ui.download;
 
+
 import com.jfoenix.controls.JFXButton;
 import com.jfoenix.controls.JFXTextField;
 import javafx.beans.property.BooleanProperty;
@@ -62,7 +63,7 @@ public abstract class AbstractInstallersPage extends Control implements WizardPa
 
         for (InstallerItem library : group.getLibraries()) {
             String libraryId = library.getLibraryId();
-            if (libraryId.equals(GameComponentType.MINECRAFT.getPatchId())) continue;
+            if (libraryId.equals(GameComponentType.GAME.getPatchId())) continue;
             library.setOnInstall(() -> {
                 if (!Boolean.TRUE.equals(state().getShownTips().get(FABRIC_QUILT_API_TIP))
                         && (GameComponentType.FABRIC_API.getPatchId().equals(libraryId)

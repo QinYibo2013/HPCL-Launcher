@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: Copyright (C) 2021 The HMCL Authors
 // SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-HMCL
 package org.jackhuang.hmcl.game;
+import org.jackhuang.hmcl.event.Event;
+import org.jackhuang.hmcl.event.EventManager;
+import org.jackhuang.hmcl.util.versioning.GameVersionNumber;
 
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.ObjectBinding;
@@ -540,4 +543,47 @@ public final class HMCLGameRepository extends DefaultGameRepository {
         return MathUtils.clamp(suggested & ~0xFFFFFL, minHeapSize, maxHeapSize);
     }
 
+
+    /// IDs kept by HPCL controls always resolve against the current published snapshot.
+    public record InstanceReference(HMCLGameRepository repository, @Nullable String instanceId) {}
+    public final EventManager<Event> onVersionIconChanged = new EventManager<>();
+
+    public HMCLGameInstance require(String id) {
+        return getInstance(new GameInstanceID(id));
+    }
+
+    public boolean hasVersion(@Nullable String id) {
+        return id != null && GameInstanceID.isValid(id) && hasInstance(new GameInstanceID(id));
+    }
+
+    public @Nullable String selectedId() {
+        var selected = getSelectedInstance();
+        return selected == null ? null : selected.getId().id();
+    }
+
+    public void selectId(@Nullable String id) {
+        setSelectedInstance(id == null ? null : require(id));
+    }
+
+    public Optional<String> getGameVersion(String id) {
+        if (!hasVersion(id)) return Optional.empty();
+        var version = require(id).getVersion();
+        return version.equals(GameVersionNumber.unknown()) ? Optional.empty() : Optional.of(version.toString());
+    }
+
+    public Optional<String> getGameVersion(GameInstanceManifest manifest) {
+        return getGameVersion(manifest.id().id());
+    }
+
+    public Path getVersionRoot(String id) {
+        return getLayout().getInstanceRoot(new GameInstanceID(id));
+    }
+
+    public boolean isModpack(String id) {
+        return hasVersion(id) && require(id).isModpack();
+    }
+
+    public javafx.scene.image.Image getVersionIconImage(@Nullable String id) {
+        return hasVersion(id) ? require(id).getIconImage() : org.jackhuang.hmcl.setting.GameInstanceIconType.DEFAULT.getIcon();
+    }
 }

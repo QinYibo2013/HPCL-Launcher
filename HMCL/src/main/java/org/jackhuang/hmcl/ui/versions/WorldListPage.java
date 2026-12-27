@@ -89,7 +89,7 @@ public final class WorldListPage extends ListPageBase<World> implements VersionP
     public void loadInstance(HMCLGameRepository repository, String instanceId) {
         this.repository = repository;
         this.instanceId = instanceId;
-        this.savesDir = repository.getSavesDirectory(instanceId);
+        this.savesDir = repository.require(instanceId).getSavesDirectory();
         refresh();
     }
 

@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 package org.jackhuang.hmcl.ui.versions;
+import org.jackhuang.hmcl.game.GameComponentType;
 
 import javafx.beans.property.*;
 import javafx.scene.image.Image;
@@ -34,7 +35,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
-import static org.jackhuang.hmcl.game.GameComponentAnalyzer.LibraryType.MINECRAFT;
+import static org.jackhuang.hmcl.game.GameComponentType.GAME;
 import static org.jackhuang.hmcl.util.Lang.threadPool;
 import static org.jackhuang.hmcl.util.i18n.I18n.i18n;
 import static org.jackhuang.hmcl.util.logging.Logger.LOG;
@@ -86,7 +87,7 @@ public class GameItem {
             Optional<String> gameVersion = repository.getGameVersion(id);
             String modPackVersion = null;
             try {
-                ModpackConfiguration<?> config = repository.readModpackConfiguration(id);
+                ModpackConfiguration<?> config = repository.require(id).readModpackConfiguration();
                 modPackVersion = config != null ? config.getVersion() : null;
             } catch (IOException e) {
                 LOG.warning("Failed to read modpack configuration from " + id, e);
@@ -99,11 +100,11 @@ public class GameItem {
                 }
 
                 StringBuilder libraries = new StringBuilder(Objects.requireNonNullElse(result.gameVersion, i18n("message.unknown")));
-                GameComponentAnalyzer analyzer = GameComponentAnalyzer.analyze(repository.getResolvedPreservingPatchesVersion(id), result.gameVersion);
-                for (GameComponentAnalyzer.LibraryMark mark : analyzer) {
-                    String libraryId = mark.getLibraryId();
-                    String libraryVersion = mark.getLibraryVersion();
-                    if (libraryId.equals(MINECRAFT.getPatchId())) continue;
+                GameComponentAnalyzer analyzer = repository.require(id).getAnalyzer();
+                for (GameComponentAnalyzer.Mark mark : analyzer) {
+                    String libraryId = mark.componentType().getPatchId();
+                    String libraryVersion = mark.version();
+                    if (libraryId.equals(GAME.getPatchId())) continue;
                     if (I18n.hasKey("install.installer." + libraryId)) {
                         libraries.append(", ").append(i18n("install.installer." + libraryId));
                         if (libraryVersion != null)

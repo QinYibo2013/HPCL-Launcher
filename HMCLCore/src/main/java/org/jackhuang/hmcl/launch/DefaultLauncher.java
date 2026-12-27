@@ -267,13 +267,8 @@ public class DefaultLauncher extends Launcher {
         }
 
         // Library classpath used both for -cp and for rewriting old BootstrapLauncher ignore lists.
-        Set<String> libraryClasspath = getClasspath();
-
-        if (instance.hasComponent(GameComponentType.CLEANROOM)) {
-            libraryClasspath.removeIf(c -> c.contains("2.9.4-nightly-20150209"));
-            libraryClasspath.removeIf(c -> c.contains("platform-3.4.0"));
-            libraryClasspath.removeIf(c -> c.contains("icu4j-core-mojang"));
-        }
+        Set<String> libraryClasspath = collectClasspath(instance, manifest,
+                library -> library.appliesToCurrentEnvironment() && !library.isNative());
 
         Path jar = instance.getInstanceJarFile();
         if (!Files.isRegularFile(jar))
@@ -305,7 +300,7 @@ public class DefaultLauncher extends Launcher {
         Path javaNativeFolder = FileUtils.toAbsolute(nativeFolder);
         @Nullable List<Argument> jvmArguments = Optional.ofNullable(manifest.arguments()).map(Arguments::jvm).orElse(null);
         if (jvmArguments != null) {
-            jvmArguments = rewriteUnsafeBootstrapLauncherIgnoreList(jvmArguments, libraryClasspath);
+            jvmArguments = rewriteUnsafeBootstrapLauncherIgnoreList(instance, manifest, jvmArguments, libraryClasspath);
         }
 
         if (jvmArguments != null) {
@@ -566,7 +561,8 @@ public class DefaultLauncher extends Launcher {
     /// @param jvmArguments     JVM arguments from the launch manifest
     /// @param libraryClasspath absolute library classpath entries for this launch (without primary jar)
     /// @return a possibly rewritten argument list; the input list is not modified
-    private List<Argument> rewriteUnsafeBootstrapLauncherIgnoreList(
+    public static List<Argument> rewriteUnsafeBootstrapLauncherIgnoreList(
+            GameInstance instance, GameInstanceManifest manifest,
             List<Argument> jvmArguments,
             Set<String> libraryClasspath) {
         if (!GameComponentAnalyzer.BOOTSTRAP_LAUNCHER_MAIN.equals(manifest.mainClass())) {
@@ -839,7 +835,8 @@ public class DefaultLauncher extends Launcher {
         return env;
     }
 
-    private Set<String> getClasspath() {
+    public static Set<String> collectClasspath(GameInstance instance, GameInstanceManifest manifest,
+                                                java.util.function.Predicate<Library> include) {
         GameInstanceID instanceId = instance.getId();
         GameRepositoryLayout layout = instance.getLayout();
 
@@ -848,7 +845,7 @@ public class DefaultLauncher extends Launcher {
 
         Set<String> classpath = new LinkedHashSet<>();
         for (Library library : manifest.getLibraries()) {
-            if (library.appliesToCurrentEnvironment() && !library.isNative()) {
+            if (include.test(library)) {
                 if (processOptiFine) {
                     if (library.is("optifine", "OptiFine")) {
                         // Prefer the installer jar over the patch jar when both are present.
@@ -876,6 +873,10 @@ public class DefaultLauncher extends Launcher {
                 // With ModLauncher, OptiFine is discovered via HMCLTransformerDiscoveryService, not classpath.
                 !GameComponentAnalyzer.MOD_LAUNCHER_MAIN.equals(manifest.mainClass())) {
             classpath.add(FileUtils.getAbsolutePath(selectedOptiFineInstallerFile));
+        }
+        if (instance.hasComponent(GameComponentType.CLEANROOM)) {
+            classpath.removeIf(c -> c.contains("2.9.4-nightly-20150209")
+                    || c.contains("platform-3.4.0") || c.contains("icu4j-core-mojang"));
         }
         return classpath;
     }

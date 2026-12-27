@@ -72,7 +72,7 @@ public class DownloadPage extends Control implements DecoratorPage {
     private final DownloadListPage page;
     private final RemoteAddonRepository.Type type;
 
-    private SimpleMultimap<String, RemoteAddon.GameInstanceManifest, List<RemoteAddon.GameInstanceManifest>> versions;
+    private SimpleMultimap<String, RemoteAddon.Version, List<RemoteAddon.Version>> versions;
 
     public DownloadPage(DownloadListPage page, RemoteAddon addon, HMCLGameRepository.InstanceReference instanceReference, @Nullable DownloadCallback callback) {
         this.page = page;
@@ -93,7 +93,7 @@ public class DownloadPage extends Control implements DecoratorPage {
         setFailed(false);
 
         Task.supplyAsync(() -> {
-            Stream<RemoteAddon.GameInstanceManifest> versions = addon.data().loadVersions(repository, page.getDownloadProvider());
+            Stream<RemoteAddon.Version> versions = addon.data().loadVersions(repository, page.getDownloadProvider());
             return sortVersions(versions);
         }).whenComplete(Schedulers.javafx(), (result, exception) -> {
             if (exception == null) {
@@ -108,8 +108,8 @@ public class DownloadPage extends Control implements DecoratorPage {
         }).start();
     }
 
-    private SimpleMultimap<String, RemoteAddon.GameInstanceManifest, List<RemoteAddon.GameInstanceManifest>> sortVersions(Stream<RemoteAddon.GameInstanceManifest> versions) {
-        SimpleMultimap<String, RemoteAddon.GameInstanceManifest, List<RemoteAddon.GameInstanceManifest>> classifiedVersions
+    private SimpleMultimap<String, RemoteAddon.Version, List<RemoteAddon.Version>> sortVersions(Stream<RemoteAddon.Version> versions) {
+        SimpleMultimap<String, RemoteAddon.Version, List<RemoteAddon.Version>> classifiedVersions
                 = new SimpleMultimap<>(HashMap::new, ArrayList::new);
         versions.forEach(version -> {
             for (String gameVersion : version.gameVersions()) {
@@ -118,8 +118,8 @@ public class DownloadPage extends Control implements DecoratorPage {
         });
 
         for (String gameVersion : classifiedVersions.keys()) {
-            List<RemoteAddon.GameInstanceManifest> versionList = classifiedVersions.get(gameVersion);
-            versionList.sort(Comparator.comparing(RemoteAddon.GameInstanceManifest::datePublished).reversed());
+            List<RemoteAddon.Version> versionList = classifiedVersions.get(gameVersion);
+            versionList.sort(Comparator.comparing(RemoteAddon.Version::datePublished).reversed());
         }
         return classifiedVersions;
     }
@@ -156,7 +156,7 @@ public class DownloadPage extends Control implements DecoratorPage {
         this.failed.set(failed);
     }
 
-    public void download(RemoteAddon addon, RemoteAddon.GameInstanceManifest file) {
+    public void download(RemoteAddon addon, RemoteAddon.Version file) {
         if (this.callback == null) {
             saveAs(file);
         } else {
@@ -164,7 +164,7 @@ public class DownloadPage extends Control implements DecoratorPage {
         }
     }
 
-    public void saveAs(RemoteAddon.GameInstanceManifest file) {
+    public void saveAs(RemoteAddon.Version file) {
         String extension = StringUtils.substringAfterLast(file.file().filename(), '.');
 
         FileChooser fileChooser = new FileChooser();
@@ -275,12 +275,12 @@ public class DownloadPage extends Control implements DecoratorPage {
                         String gameVersion = repository.getGameVersion(game).orElse(null);
 
                         if (gameVersion != null && control.versions.containsKey(gameVersion)) {
-                            List<RemoteAddon.GameInstanceManifest> modVersions = control.versions.get(gameVersion);
+                            List<RemoteAddon.Version> modVersions = control.versions.get(gameVersion);
                             if (modVersions != null && !modVersions.isEmpty()) {
                                 Set<ModLoaderType> targetLoaders = GameComponentAnalyzer.analyze(game, gameVersion).getModLoaders();
 
                                 resolve:
-                                for (RemoteAddon.GameInstanceManifest modVersion : modVersions) {
+                                for (RemoteAddon.Version modVersion : modVersions) {
                                     if (getSkinnable().type == RemoteAddonRepository.Type.MOD) {
                                         for (ModLoaderType loader : modVersion.loaders()) {
                                             if (targetLoaders.contains(loader)) {
@@ -308,9 +308,9 @@ public class DownloadPage extends Control implements DecoratorPage {
                             var sublist = new ComponentSublist(() -> {
                                 ArrayList<AddonItem> items = new ArrayList<>();
                                 for (String gv : target) {
-                                    List<RemoteAddon.GameInstanceManifest> versions = control.versions.get(gv);
+                                    List<RemoteAddon.Version> versions = control.versions.get(gv);
                                     if (versions != null) {
-                                        for (RemoteAddon.GameInstanceManifest v : versions) {
+                                        for (RemoteAddon.Version v : versions) {
                                             items.add(new AddonItem(control.addon, v, control));
                                         }
                                     }
@@ -420,7 +420,7 @@ public class DownloadPage extends Control implements DecoratorPage {
 
     private static final class AddonItem extends StackPane {
 
-        AddonItem(RemoteAddon mod, RemoteAddon.GameInstanceManifest dataItem, DownloadPage selfPage) {
+        AddonItem(RemoteAddon mod, RemoteAddon.Version dataItem, DownloadPage selfPage) {
             VBox pane = new VBox(8);
             pane.setPadding(new Insets(8, 0, 8, 0));
 
@@ -491,7 +491,7 @@ public class DownloadPage extends Control implements DecoratorPage {
     }
 
     private static final class AddonVersion extends JFXDialogLayout {
-        public AddonVersion(RemoteAddon mod, RemoteAddon.GameInstanceManifest version, DownloadPage selfPage) {
+        public AddonVersion(RemoteAddon mod, RemoteAddon.Version version, DownloadPage selfPage) {
             RemoteAddonRepository.Type type = selfPage.type;
 
             String title = switch (type) {
@@ -563,7 +563,7 @@ public class DownloadPage extends Control implements DecoratorPage {
             onEscPressed(this, cancelButton::fire);
         }
 
-        private void loadDependencies(RemoteAddon.GameInstanceManifest version, DownloadPage selfPage, SpinnerPane spinnerPane, ComponentList dependenciesList) {
+        private void loadDependencies(RemoteAddon.Version version, DownloadPage selfPage, SpinnerPane spinnerPane, ComponentList dependenciesList) {
             spinnerPane.setLoading(true);
             Task.composeAsync(() -> {
                 // TODO: Massive tasks may cause OOM.
@@ -615,6 +615,6 @@ public class DownloadPage extends Control implements DecoratorPage {
 
     @FunctionalInterface
     public interface DownloadCallback {
-        void download(DownloadProvider downloadProvider, HMCLGameRepository repository, @Nullable String version, RemoteAddon addon, RemoteAddon.GameInstanceManifest file);
+        void download(DownloadProvider downloadProvider, HMCLGameRepository repository, @Nullable String version, RemoteAddon addon, RemoteAddon.Version file);
     }
 }

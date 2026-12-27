@@ -16,6 +16,10 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 package org.jackhuang.hmcl.ui.main;
+import org.jackhuang.hmcl.game.GameInstanceID;
+import org.jackhuang.hmcl.game.GameComponentType;
+import org.jackhuang.hmcl.game.HMCLDependencyManager;
+import org.jackhuang.hmcl.game.HMCLGameBuilder;
 
 import com.jfoenix.controls.JFXButton;
 import javafx.animation.KeyFrame;
@@ -43,7 +47,7 @@ import javafx.util.Duration;
 import org.jackhuang.hmcl.Metadata;
 import org.jackhuang.hmcl.download.DefaultDependencyManager;
 import org.jackhuang.hmcl.download.DownloadProvider;
-import org.jackhuang.hmcl.download.VersionList;
+
 import org.jackhuang.hmcl.game.HMCLGameRepository;
 import org.jackhuang.hmcl.game.GameInstanceManifest;
 import org.jackhuang.hmcl.setting.DownloadProviders;
@@ -63,7 +67,7 @@ import org.jackhuang.hmcl.ui.pcl.PCLLoading;
 import org.jackhuang.hmcl.ui.pcl.PCLScrollViewer;
 import org.jackhuang.hmcl.ui.pcl.PCLTheme;
 import org.jackhuang.hmcl.ui.versions.Versions;
-import org.jackhuang.hmcl.upgrade.RemoteVersion;
+import org.jackhuang.hmcl.upgrade.ComponentRemoteVersion;
 import org.jackhuang.hmcl.upgrade.UpdateChecker;
 import org.jackhuang.hmcl.upgrade.UpdateHandler;
 import org.jackhuang.hmcl.util.*;
@@ -81,7 +85,7 @@ import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.function.Consumer;
 
-import static org.jackhuang.hmcl.download.RemoteVersion.Type.RELEASE;
+import static org.jackhuang.hmcl.download.ComponentRemoteVersion.Type.RELEASE;
 import static org.jackhuang.hmcl.setting.SettingsManager.state;
 import static org.jackhuang.hmcl.ui.FXUtils.SINE;
 import static org.jackhuang.hmcl.util.i18n.I18n.i18n;
@@ -93,7 +97,7 @@ public final class MainPage extends StackPane implements DecoratorPage {
     private final StringProperty currentGame = new SimpleStringProperty(this, "currentGame");
     private final BooleanProperty showUpdate = new SimpleBooleanProperty(this, "showUpdate");
     private final BooleanProperty showUpdateDialog = new SimpleBooleanProperty(this, "showUpdateDialog");
-    private final ObjectProperty<RemoteVersion> latestVersion = new SimpleObjectProperty<>(this, "latestVersion");
+    private final ObjectProperty<ComponentRemoteVersion> latestVersion = new SimpleObjectProperty<>(this, "latestVersion");
     private final ObservableList<GameInstanceManifest> versions = FXCollections.observableArrayList();
     private HMCLGameRepository repository;
 
@@ -136,7 +140,7 @@ public final class MainPage extends StackPane implements DecoratorPage {
     /// PCL `PageLaunchRight.PanLog`: a live, read-only launch log card.
     private Label launchLog;
 
-    private RemoteVersion lastShownVersion;
+    private ComponentRemoteVersion lastShownVersion;
 
     {
         HBox titleNode = new HBox(8);
@@ -208,8 +212,8 @@ public final class MainPage extends StackPane implements DecoratorPage {
         launchPane.setAlignment(Pos.CENTER);
         FXUtils.onScroll(launchPane, versions, list -> {
             String currentId = getCurrentGame();
-            return Lang.indexWhere(list, instance -> instance.getId().equals(currentId));
-        }, it -> repository.setSelectedInstance(it.getId()));
+            return Lang.indexWhere(list, instance -> instance.id().id().equals(currentId));
+        }, it -> repository.selectId(it.id().id()));
 
         {
             JFXButton launchButton = new JFXButton();
@@ -259,7 +263,7 @@ public final class MainPage extends StackPane implements DecoratorPage {
                             graphic.getChildren().setAll(launchLabel, currentLabel);
                             FXUtils.setOnActionWithCooldown(launchButton, () -> {
                                 var selected = GameDirectoryManager.getSelectedRepository();
-                                Versions.launch(selected, selected.getSelectedInstance(), helper -> playLaunchFeedback(launchButton));
+                                Versions.launch(selected, selected.selectedId(), helper -> playLaunchFeedback(launchButton));
                             });
                             if (tooltip != null)
                                 Tooltip.uninstall(launchButton, tooltip);
@@ -808,35 +812,37 @@ public final class MainPage extends StackPane implements DecoratorPage {
 
     private void launch() {
         HMCLGameRepository repository = GameDirectoryManager.getSelectedRepository();
-        Versions.launch(repository, repository.getSelectedInstance());
+        Versions.launch(repository, repository.selectedId());
     }
 
     private void launchNoGame() {
         DownloadProvider downloadProvider = DownloadProviders.getDownloadProvider();
-        VersionList<?> versionList = downloadProvider.getVersionListById("game");
+        HMCLGameRepository repository = GameDirectoryManager.getSelectedRepository();
 
-        Holder<String> gameVersionHolder = new Holder<>();
-        Task<?> task = versionList.refreshAsync("")
-                .thenSupplyAsync(() -> versionList.getVersions("").stream()
+
+        Task<?> task = downloadProvider.getVersionsAsync(GameComponentType.GAME, null, false)
+                .thenApplyAsync(versions -> versions.stream()
                         .filter(it -> it.getVersionType() == RELEASE)
-                        .filter(it -> NativePatcher.checkSupportedStatus(GameVersionNumber.asGameVersion(it.getGameVersion()), Platform.SYSTEM_PLATFORM, OperatingSystem.SYSTEM_VERSION) != NativePatcher.SupportStatus.UNSUPPORTED)
+                        .filter(it -> NativePatcher.checkSupportedStatus(it.getGameVersion(), Platform.SYSTEM_PLATFORM, OperatingSystem.SYSTEM_VERSION) != NativePatcher.SupportStatus.UNSUPPORTED)
                         .sorted()
                         .findFirst()
                         .orElseThrow(() -> new IOException("No versions found")))
                 .thenComposeAsync(version -> {
-                    HMCLGameRepository repository = GameDirectoryManager.getSelectedRepository();
-                    DefaultDependencyManager dependency = repository.getDependency();
-                    String gameVersion = gameVersionHolder.value = version.getGameVersion();
+                    HMCLDependencyManager dependency = repository.getDependency();
 
-                    return dependency.gameBuilder()
-                            .name(gameVersion)
-                            .gameVersion(gameVersion)
-                            .buildAsync();
+                    String gameVersion = version.getGameVersion().toString();
+                    GameInstanceID instanceId = new GameInstanceID(gameVersion);
+
+                    try (HMCLGameBuilder builder = dependency.newGameBuilder(instanceId)) {
+                        return builder
+                                .component(GameComponentType.GAME, gameVersion)
+                                .buildAsync()
+                                .thenApplyAsync(ignored -> repository.getInstance(instanceId));
+                    }
                 })
-                .whenComplete(any -> GameDirectoryManager.getSelectedRepository().refreshVersions())
                 .whenComplete(Schedulers.javafx(), (result, exception) -> {
                     if (exception == null) {
-                        GameDirectoryManager.getSelectedRepository().setSelectedInstance(gameVersionHolder.value);
+                        repository.setSelectedInstance(result);
                         launch();
                     } else if (exception instanceof CancellationException) {
                         Controllers.showToast(i18n("message.cancelled"));
@@ -851,7 +857,7 @@ public final class MainPage extends StackPane implements DecoratorPage {
     }
 
     private void onUpgrade() {
-        RemoteVersion target = UpdateChecker.getLatestVersion();
+        ComponentRemoteVersion target = UpdateChecker.getLatestVersion();
         if (target == null) {
             return;
         }
@@ -916,15 +922,15 @@ public final class MainPage extends StackPane implements DecoratorPage {
         this.showUpdateDialog.set(showUpdateDialog);
     }
 
-    public RemoteVersion getLatestVersion() {
+    public ComponentRemoteVersion getLatestVersion() {
         return latestVersion.get();
     }
 
-    public ObjectProperty<RemoteVersion> latestVersionProperty() {
+    public ObjectProperty<ComponentRemoteVersion> latestVersionProperty() {
         return latestVersion;
     }
 
-    public void setLatestVersion(RemoteVersion latestVersion) {
+    public void setLatestVersion(ComponentRemoteVersion latestVersion) {
         this.latestVersion.set(latestVersion);
     }
 

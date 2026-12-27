@@ -28,8 +28,6 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import org.jackhuang.hmcl.Metadata;
-import org.jackhuang.hmcl.event.EventBus;
-import org.jackhuang.hmcl.event.RefreshedVersionsEvent;
 import org.jackhuang.hmcl.game.HMCLGameRepository;
 import org.jackhuang.hmcl.game.ModpackHelper;
 import org.jackhuang.hmcl.game.GameInstanceManifest;
@@ -73,12 +71,7 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
     private long versionRefresh;
 
     public RootPage() {
-        EventBus.EVENT_BUS.channel(RefreshedVersionsEvent.class)
-                .register(event -> onRefreshedVersions((HMCLGameRepository) event.getSource()));
-
-        HMCLGameRepository repository = GameDirectoryManager.getSelectedRepository();
-        if (repository.isLoaded())
-            onRefreshedVersions(GameDirectoryManager.getSelectedRepository());
+        GameDirectoryManager.registerVersionsListener(this::onRefreshedVersions);
 
         getStyleClass().remove("gray-background");
         getLeft().getStyleClass().add("gray-background");
@@ -118,12 +111,12 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
                         }
                     });
 
-            FXUtils.onChangeAndOperate(GameDirectoryManager.selectedInstanceProperty(), mainPage::setCurrentGame);
+            FXUtils.onChangeAndOperate(GameDirectoryManager.selectedInstanceProperty(), it -> mainPage.setCurrentGame(it == null ? null : it.getId().id()));
             mainPage.latestVersionProperty().bind(UpdateChecker.latestVersionProperty());
 
             GameDirectoryManager.registerVersionsListener(repository -> {
                 long refresh = ++versionRefresh;
-                var snapshot = List.copyOf(repository.getVersions());
+                var snapshot = List.copyOf(repository.getSnapshot().getInstanceManifests());
                 if (mainPage.getRepository() != repository)
                     mainPage.initVersions(repository, List.of());
 
@@ -131,8 +124,8 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
                 Task.supplyAsync(Schedulers.io(), () -> snapshot.stream()
                         .filter(version -> !version.isHidden())
                         .sorted(Comparator
-                                .comparing((GameInstanceManifest version) -> Lang.requireNonNullElse(version.getReleaseTime(), Instant.EPOCH))
-                                .thenComparing(version -> VersionNumber.asVersion(repository.getGameVersion(version).orElse(version.getId()))))
+                                .comparing((GameInstanceManifest version) -> Lang.requireNonNullElse(version.releaseTime(), Instant.EPOCH))
+                                .thenComparing(version -> VersionNumber.asVersion(repository.getGameVersion(version).orElse(version.id().id()))))
                         .toList())
                         .thenAcceptAsync(Schedulers.javafx(), versions -> {
                             if (refresh == versionRefresh && repository == GameDirectoryManager.getSelectedRepository())
@@ -325,7 +318,7 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
             if (!checkedModpack) {
                 checkedModpack = true;
 
-                if (repository.getVersionCount() == 0) {
+                if (repository.getInstanceCount() == 0) {
                     Path zipModpack = Metadata.CURRENT_DIRECTORY.resolve("modpack.zip");
                     Path mrpackModpack = Metadata.CURRENT_DIRECTORY.resolve("modpack.mrpack");
 

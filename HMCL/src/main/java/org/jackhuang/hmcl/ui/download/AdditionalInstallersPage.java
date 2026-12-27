@@ -16,13 +16,14 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 package org.jackhuang.hmcl.ui.download;
+import org.jackhuang.hmcl.game.GameComponentType;
 
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import org.jackhuang.hmcl.download.DownloadProvider;
 import org.jackhuang.hmcl.game.GameComponentAnalyzer;
-import org.jackhuang.hmcl.download.RemoteVersion;
+import org.jackhuang.hmcl.download.ComponentRemoteVersion;
 import org.jackhuang.hmcl.game.GameRepository;
 import org.jackhuang.hmcl.game.HMCLGameRepository;
 import org.jackhuang.hmcl.game.GameInstanceManifest;
@@ -33,7 +34,7 @@ import org.jackhuang.hmcl.util.SettingsMap;
 
 import java.util.Optional;
 
-import static org.jackhuang.hmcl.game.GameComponentAnalyzer.LibraryType.MINECRAFT;
+import static org.jackhuang.hmcl.game.GameComponentType.GAME;
 import static org.jackhuang.hmcl.util.i18n.I18n.i18n;
 
 class AdditionalInstallersPage extends AbstractInstallersPage {
@@ -48,7 +49,7 @@ class AdditionalInstallersPage extends AbstractInstallersPage {
         this.version = version;
         this.repository = repository;
 
-        txtName.setText(version.getId());
+        txtName.setText(version.id().id());
         txtName.setEditable(false);
 
         for (InstallerItem library : group.getLibraries()) {
@@ -75,22 +76,21 @@ class AdditionalInstallersPage extends AbstractInstallersPage {
 
     private String getVersion(String id) {
         return Optional.ofNullable(controller.getSettings().get(id))
-                .flatMap(it -> Lang.tryCast(it, RemoteVersion.class))
-                .map(RemoteVersion::getSelfVersion).orElse(null);
+                .flatMap(it -> Lang.tryCast(it, ComponentRemoteVersion.class))
+                .map(ComponentRemoteVersion::getSelfVersion).orElse(null);
     }
 
     @Override
     protected void reload() {
-        GameInstanceManifest resolved = version.resolvePreservingPatches(repository);
-        GameComponentAnalyzer analyzer = GameComponentAnalyzer.analyze(resolved, repository.getGameVersion(resolved).orElse(null));
-        String game = analyzer.getVersion(MINECRAFT).orElse(null);
+        GameComponentAnalyzer analyzer = repository.require(version.id().id()).getAnalyzer();
+        String game = analyzer.getVersion(GAME);
         String currentGameVersion = Lang.nonNull(getVersion("game"), game);
 
         boolean compatible = true;
 
         for (InstallerItem library : group.getLibraries()) {
             String libraryId = library.getLibraryId();
-            String version = analyzer.getVersion(libraryId).orElse(null);
+            String version = analyzer.getVersion(GameComponentType.fromPatchId(libraryId));
             String libraryVersion = Lang.requireNonNullElse(getVersion(libraryId), version);
             boolean alreadyInstalled = version != null && !(controller.getSettings().get(libraryId) instanceof UpdateInstallerWizardProvider.RemoveVersionAction);
             if (!"game".equals(libraryId) && currentGameVersion != null && !currentGameVersion.equals(game) && getVersion(libraryId) == null && alreadyInstalled) {

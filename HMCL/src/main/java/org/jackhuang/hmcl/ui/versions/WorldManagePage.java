@@ -71,7 +71,7 @@ public final class WorldManagePage extends DecoratorAnimatedPage implements Deco
 
     public WorldManagePage(World world, HMCLGameRepository repository, String instanceId) {
         this.world = world;
-        this.backupsDir = repository.getBackupsDirectory(instanceId);
+        this.backupsDir = repository.require(instanceId).getBackupsDirectory();
         this.repository = repository;
         this.instanceId = instanceId;
 

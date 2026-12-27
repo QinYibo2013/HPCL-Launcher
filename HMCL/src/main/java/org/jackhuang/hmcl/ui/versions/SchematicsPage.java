@@ -88,7 +88,7 @@ public final class SchematicsPage extends ListPageBase<SchematicsPage.Item> impl
 
     @Override
     public void loadInstance(HMCLGameRepository repository, String instanceId) {
-        this.schematicsDirectory = repository.getSchematicsDirectory(instanceId);
+        this.schematicsDirectory = repository.require(instanceId).getSchematicsDirectory();
 
         refresh();
     }

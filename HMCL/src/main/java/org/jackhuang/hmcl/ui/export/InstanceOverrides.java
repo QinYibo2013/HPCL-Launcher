@@ -55,27 +55,27 @@ final class InstanceOverrides {
             generated = JsonUtils.fromNonNullJsonFully(in, ModrinthManifest.class);
         }
         Map<String,ModrinthManifest.File> downloads = new LinkedHashMap<>();
-        for (var file : generated.getFiles()) downloads.put(file.getPath(), file);
+        for (var file : generated.getFiles()) downloads.put(file.path(), file);
         for (var file : installed.getFiles()) {
-            String relative = file.getPath();
+            String relative = file.path();
             if (!selected.contains(relative) || !relative.matches("(mods/[^/]+[.]jar|(resourcepacks|shaderpacks)/[^/]+[.]zip)")
                     || relative.chars().anyMatch(c -> c < 32 || "<>:\"\\|?*".indexOf(c) >= 0)) continue;
             Path local = game.resolve(relative);
             if (!Files.isDirectory(local.getParent(), LinkOption.NOFOLLOW_LINKS)
                     || !Files.isRegularFile(local, LinkOption.NOFOLLOW_LINKS)
-                    || Files.size(local) != file.getFileSize()) continue;
-            List<String> urls = file.getDownloads().stream().filter(InstanceOverrides::publicDownload).toList();
+                    || Files.size(local) != file.fileSize()) continue;
+            List<String> urls = file.downloads().stream().filter(InstanceOverrides::publicDownload).toList();
             if (urls.isEmpty()) continue;
-            String hash = file.getHashes().get("sha512");
+            String hash = file.hashes().get("sha512");
             if (hash == null || !hash.matches("(?i)[a-f0-9]{128}")
                     || !hash.equalsIgnoreCase(DigestUtils.digestToString("SHA-512", local))) continue;
             Map<String,String> env = new HashMap<>();
-            if (file.getEnv() != null) file.getEnv().forEach((side, value) -> {
+            if (file.env() != null) file.env().forEach((side, value) -> {
                 if (Set.of("client", "server").contains(side)
                         && Set.of("required", "optional", "unsupported").contains(value)) env.put(side, value);
             });
             downloads.put(relative, new ModrinthManifest.File(relative, Map.of("sha512", hash),
-                    env, urls, file.getFileSize()));
+                    env, urls, file.fileSize()));
             Files.deleteIfExists(archive.getPath("/client-overrides").resolve(relative));
         }
         var result = new ModrinthManifest("minecraft", 1, generated.getVersionId(), generated.getName(), "",

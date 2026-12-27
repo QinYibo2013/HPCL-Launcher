@@ -22,7 +22,7 @@ import org.jackhuang.hmcl.util.gson.JsonUtils;
 import org.jackhuang.hmcl.game.*;
 import org.jackhuang.hmcl.util.StringUtils;
 import java.util.zip.ZipEntry;
-import org.jackhuang.hmcl.game.GameComponentAnalyzer;
+import org.jackhuang.hmcl.launch.DefaultLauncher;
 import org.jackhuang.hmcl.game.GameJavaVersion;
 import org.jackhuang.hmcl.game.HMCLGameRepository;
 import org.jackhuang.hmcl.util.versioning.GameVersionNumber;
@@ -45,7 +45,7 @@ final class CompatPackage {
     final int minimum;
     final List<String> vm = new ArrayList<>(), args = new ArrayList<>(), cp = new ArrayList<>();
     final Map<String,Path> payload = new LinkedHashMap<>();
-    final List<Path> nativeJars = new ArrayList<>();
+    final Map<Path, Library> nativeJars = new LinkedHashMap<>();
 
     CompatPackage(String title,String game,String loader,String version,String main,String index,int minimum) throws IOException {
         this.title=title; this.minecraft=game; this.loader=loader; this.version=version;
@@ -58,24 +58,26 @@ final class CompatPackage {
 
     static CompatPackage describe(HMCLGameRepository repo, String id, InstanceExecutable.Contents selected,
                                   @Nullable String jvm, @Nullable String gameArgs, @Nullable Integer memory) throws Exception {
-        String game=repo.getGameVersion(id).orElseThrow(()->new IOException("无法识别 Minecraft 版本"));
-        var marks=GameComponentAnalyzer.analyze(repo.getResolvedPreservingPatchesVersion(id),game);
+        var instance = repo.getInstance(new GameInstanceID(id));
+        if (instance.getVersion() == GameVersionNumber.unknown()) throw new IOException("无法识别 Minecraft 版本");
+        String game = instance.getVersion().toString();
+        var marks = instance.getAnalyzer();
         List<String> names=new ArrayList<>();
-        for(var mark:marks) if(!"game".equals(mark.getLibraryId()))
-            names.add(mark.getLibraryId()+" "+mark.getLibraryVersion());
+        for(var mark:marks) if(!"game".equals(mark.componentType().getPatchId()))
+            names.add(mark.componentType().getPatchId()+" "+mark.version());
         var plan=resolve(repo,id,selected.name(),game,names.isEmpty()?"原版":String.join(" · ",names),jvm,gameArgs,memory);
         for(String rel:selected.files()) {
             if(rel.startsWith("screenshots/"))continue;
             if(!rel.toLowerCase(Locale.ROOT).matches("(mods/[^/]+[.]jar|(shaderpacks|resourcepacks)/[^/]+[.]zip)"))
                 throw new IOException("不支持的实例内容："+rel);
-            plan.add("game/"+rel,repo.getRunDirectory(id).resolve(rel));
+            plan.add("game/"+rel,instance.getRunDirectory().resolve(rel));
         }
         return plan;
     }
 
     static int requiredJava(GameRepository repo, String id, String game) {
-        GameInstanceManifest v = repo.getVersion(id).resolve(repo);
-        var req = v.getJavaVersion();
+        var v = repo.getInstance(new GameInstanceID(id)).getResolvedManifest();
+        var req = v.javaVersion();
         var fallback = GameJavaVersion.getMinimumJavaVersion(GameVersionNumber.asGameVersion(game));
         int min = Math.max(req == null ? 8 : req.majorVersion(), fallback == null ? 8 : fallback.majorVersion());
         for (var lib : v.getLibraries()) {
@@ -91,15 +93,30 @@ final class CompatPackage {
 
     static CompatPackage resolve(GameRepository repo,String id,String title,String game,String loader,
                                  @Nullable String jvm,@Nullable String gameArgs,@Nullable Integer memory) throws IOException {
-        GameInstanceManifest v=repo.getVersion(id).resolve(repo);
-        if(v.getMainClass()==null)throw new IOException("游戏没有可用的 Main Class");
+        var instance = repo.getInstance(new GameInstanceID(id));
+        var v = LaunchManifestNormalizer.repairForLaunch(instance.getResolvedManifest());
+        if(v.mainClass()==null)throw new IOException("游戏没有可用的 Main Class");
         int min=requiredJava(repo,id,game);
         String index=v.getAssetIndex().getId();
-        var p=new CompatPackage(title,game,loader,id,v.getMainClass(),index,min);
-        for(Library lib:v.getLibraries())p.library(repo,v,lib);
-        p.add("client.jar",repo.getVersionJar(v));
+        var p=new CompatPackage(title,game,loader,id,v.mainClass(),index,min);
+        var bySource = new LinkedHashMap<String, String>();
+        for (Library lib : v.getLibraries()) p.library(instance, lib, bySource);
+        var paths = DefaultLauncher.collectClasspath(instance, v, lib -> windows(lib.rules())
+                && lib.natives() == null && !isForeignNative(lib));
+        for (String path : paths) {
+            String name = bySource.get(Path.of(path).toAbsolutePath().normalize().toString());
+            if (name == null) {
+                Path base = instance.getLayout().getLibrariesDirectory().toAbsolutePath().normalize();
+                Path installer = Path.of(path).toAbsolutePath().normalize();
+                if (!installer.startsWith(base)) throw new IOException("无效的附加库路径");
+                name = "libraries/" + base.relativize(installer).toString().replace('\\', '/');
+                p.add(name, installer);
+            }
+            if (!p.cp.contains(name)) p.cp.add(name);
+        }
+        p.add("client.jar",instance.getInstanceJarFile());
         p.cp.add("client.jar");
-        Path root=repo.getAssetDirectory(id,index), idx=repo.getIndexFile(id,index);
+        Path root=instance.getLayout().getAssetDirectory(), idx=instance.getLayout().getAssetIndexFile(index);
         p.add("assets/indexes/"+index+".json",idx);
         try(Reader reader=Files.newBufferedReader(idx)){
             JsonObject objects=JsonParser.parseReader(reader).getAsJsonObject().getAsJsonObject("objects");
@@ -111,8 +128,11 @@ final class CompatPackage {
                 p.add("assets/"+path,root.resolve(path));
             }
         }
-        Arguments a=v.getArguments().orElse(new Arguments());
-        p.readArgs(a.jvm(),p.vm);
+        Arguments a=Objects.requireNonNullElseGet(v.arguments(), Arguments::new);
+        p.readArgs(DefaultLauncher.rewriteUnsafeBootstrapLauncherIgnoreList(instance, v,
+                java.util.Objects.requireNonNullElse(a.jvm(), List.<Argument>of()), paths), p.vm);
+        if (p.vm.stream().noneMatch(x -> x.startsWith("-Dlog4j2.formatMsgNoLookups=")))
+            p.vm.add("-Dlog4j2.formatMsgNoLookups=true");
         if(p.vm.stream().noneMatch(x->x.startsWith("-Djava.library.path=")))
             p.vm.add("-Djava.library.path=${natives_directory}");
         if(!p.vm.contains("${classpath}"))Collections.addAll(p.vm,"-cp","${classpath}");
@@ -122,7 +142,7 @@ final class CompatPackage {
         if(!opts.isBlank())Collections.addAll(p.vm,opts.split(" "));
         if(p.vm.stream().noneMatch(x->x.startsWith("-Xmx")))
             p.vm.add("-Xmx"+(memory==null||memory<256?2048:memory)+"M");
-        v.getMinecraftArguments().ifPresent(s->p.args.addAll(StringUtils.tokenize(s)));
+        Optional.ofNullable(v.minecraftArguments()).ifPresent(s->p.args.addAll(StringUtils.tokenize(s)));
         p.readArgs(a.game(),p.args);
         String extra=shareable(gameArgs,false);
         if(!extra.isBlank())Collections.addAll(p.args,extra.split(" "));
@@ -172,15 +192,22 @@ final class CompatPackage {
         }
     }
 
-    private void library(GameRepository repo,GameInstanceManifest v,Library lib)throws IOException{
-        if(!windows(lib.getRules()))return;
+    private static boolean isForeignNative(Library lib) {
+        String classifier = lib.artifact().getClassifier();
+        return classifier != null && classifier.startsWith("natives-")
+                && !Set.of("natives-windows", "natives-windows-64", "natives-windows-x86_64").contains(classifier);
+    }
+
+    private void library(GameInstance instance, Library lib, Map<String, String> bySource)throws IOException{
+        if (isForeignNative(lib)) return;
+        if(!windows(lib.rules()))return;
         var json=JsonUtils.GSON.toJsonTree(lib).getAsJsonObject();
         var natives=json.getAsJsonObject("natives");
-        Path base=repo.getLibrariesDirectory(v);
+        Path base=instance.getLayout().getLibrariesDirectory();
         if(natives!=null){
             if(!natives.has("windows"))return;
             String classifier=natives.get("windows").getAsString().replace("${arch}","64");
-            String path=lib.getArtifact().setClassifier(classifier).getPath();
+            String path=lib.artifact().setClassifier(classifier).getPath();
             var downloads=json.getAsJsonObject("downloads");
             if(downloads!=null&&downloads.has("classifiers")){
                 var entry=downloads.getAsJsonObject("classifiers").getAsJsonObject(classifier);
@@ -188,23 +215,23 @@ final class CompatPackage {
             }
             validatePath(path);
             if(!path.endsWith(".jar"))throw new IOException("无效的原生依赖");
-            nativeJars.add(base.resolve(path));
+            nativeJars.put(base.resolve(path),lib);
             return;
         }
         String path=lib.getPath().replace('\\','/');
         validatePath(path);
         if(!path.endsWith(".jar")||path.contains(";"))throw new IOException("无效的依赖路径："+path);
-        if("local".equals(lib.getHint())&&lib.getFileName()!=null)validatePath(lib.getFileName());
-        Path file=repo.getLibraryFile(v,lib);
+        if("local".equals(lib.hint())&&lib.filename()!=null)validatePath(lib.filename());
+        Path file=instance.getLayout().getLibraryFile(instance.getId(), lib);
         if(!Files.isRegularFile(file)&&path.contains("natives-")&&!path.contains("natives-windows"))return;
         String dest="libraries/"+path;
         add(dest,file);
-        if(!cp.contains(dest))cp.add(dest);
+        bySource.put(file.toAbsolutePath().normalize().toString(), dest);
     }
 
     private void includeNativeFiles(Map<String,Path> files,Path temp)throws IOException{
         long total=0;
-        for(Path path:nativeJars){
+        for(Path path:nativeJars.keySet()){
             if(!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS))throw new IOException("缺少 Windows 原生库："+path.getFileName());
             try(ZipFile z=new ZipFile(path.toFile())){
                 var entries=z.entries();
@@ -213,6 +240,7 @@ final class CompatPackage {
                     String name=entry.getName();
                     if(!name.toLowerCase(Locale.ROOT).endsWith(".dll"))continue;
                     validatePath(name);
+                    if (!nativeJars.get(path).getExtract().shouldExtract(name)) continue;
                     String key="natives/"+name.substring(name.lastIndexOf('/')+1);
                     if(files.containsKey(key))continue;
                     Path part=Files.createTempFile(temp,"native-",".dll");

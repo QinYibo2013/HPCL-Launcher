@@ -78,11 +78,11 @@ public final class Versions {
         }
     }
 
-    public static void downloadModpackImpl(DownloadProvider downloadProvider, HMCLGameRepository repository, String version, RemoteAddon mod, RemoteAddon.GameInstanceManifest file) {
+    public static void downloadModpackImpl(DownloadProvider downloadProvider, HMCLGameRepository repository, String version, RemoteAddon mod, RemoteAddon.Version file) {
         Path modpack;
-        List<URI> downloadURLs;
+        org.jackhuang.hmcl.download.DownloadCandidates downloadURLs;
         try {
-            downloadURLs = downloadProvider.injectURLWithCandidates(file.file().url());
+            downloadURLs = downloadProvider.getDownloadCandidates(file.file().url());
             modpack = Files.createTempFile("modpack", ".zip");
         } catch (IOException | IllegalArgumentException e) {
             Controllers.dialog(
@@ -116,7 +116,7 @@ public final class Versions {
     }
 
     public static void deleteVersion(HMCLGameRepository repository, String version) {
-        boolean isIndependent = repository.getRunDirectory(version).toAbsolutePath().normalize()
+        boolean isIndependent = repository.require(version).getRunDirectory().toAbsolutePath().normalize()
                 .equals(repository.getVersionRoot(version).toAbsolutePath().normalize());
         String message = isIndependent ? i18n("version.manage.remove.confirm.independent", version) :
                 i18n("version.manage.remove.confirm.trash", version, version + "_removed");
@@ -124,7 +124,7 @@ public final class Versions {
         JFXButton deleteButton = new JFXButton(i18n("button.delete"));
         deleteButton.getStyleClass().add("dialog-error");
         deleteButton.setOnAction(e -> {
-            Task.supplyAsync(Schedulers.io(), () -> repository.removeVersionFromDisk(version))
+            Task.supplyAsync(Schedulers.io(), () -> repository.removeInstanceFromDisk(new GameInstanceID(version)))
                     .whenComplete(Schedulers.javafx(), (result, exception) -> {
                         if (exception != null || !Boolean.TRUE.equals(result)) {
                             Controllers.dialog(i18n("version.manage.remove.failed"), i18n("message.error"), MessageDialogPane.MessageType.ERROR);
@@ -141,20 +141,20 @@ public final class Versions {
                 handler.resolve();
                 return;
             }
-            if (repository.renameVersion(version, newName)) {
+            if (repository.renameInstance(new GameInstanceID(version), new GameInstanceID(newName))) {
                 handler.resolve();
-                repository.refreshVersionsAsync()
+                repository.refreshAsync()
                         .thenRunAsync(Schedulers.javafx(), () -> {
                             if (repository.hasVersion(newName)) {
-                                repository.setSelectedInstance(newName);
+                                repository.selectId(newName);
                             }
                         }).start();
             } else {
                 handler.reject(i18n("version.manage.rename.fail"));
             }
         }, version,
-            new Validator(i18n("install.new_game.malformed"), HMCLGameRepository::isValidVersionId),
-            new Validator(i18n("install.new_game.already_exists"), newVersionName -> !repository.versionIdConflicts(newVersionName) || newVersionName.equals(version)));
+            new Validator(i18n("install.new_game.malformed"), HMCLGameRepository::isValidInstanceId),
+            new Validator(i18n("install.new_game.already_exists"), newVersionName -> !repository.instanceIdConflicts(newVersionName) || newVersionName.equals(version)));
     }
 
     public static void exportVersion(HMCLGameRepository repository, String version) {
@@ -162,7 +162,7 @@ public final class Versions {
     }
 
     public static void openFolder(HMCLGameRepository repository, String version) {
-        FXUtils.openFolder(repository.getRunDirectory(version));
+        FXUtils.openFolder(repository.require(version).getRunDirectory());
     }
 
     public static void installFromJson(HMCLGameRepository repository, Path file) {
@@ -189,16 +189,16 @@ public final class Versions {
                                         // ignore failure
                                     }))
                             .thenComposeAsync(repository.saveAsync(newVersion))
-                            .thenRunAsync(repository::refreshVersions)
+                            .thenRunAsync(repository::refresh)
                             .whenComplete(Schedulers.javafx(), (exception) -> {
                                 if (exception == null) {
-                                    repository.setSelectedInstance(result);
+                                    repository.selectId(result);
                                 } else {
                                     Controllers.dialog(
                                             DownloadProviders.localizeErrorMessage(exception), i18n("install.failed"), MessageDialogPane.MessageType.ERROR);
                                 }
                             }), i18n("install.new_game"), TaskCancellationAction.NORMAL);
-        }, FileUtils.getNameWithoutExtension(file), new Validator(i18n("install.new_game.malformed"), HMCLGameRepository::isValidVersionId), new Validator(i18n("install.new_game.already_exists"), newVersionName -> !repository.versionIdConflicts(newVersionName)));
+        }, FileUtils.getNameWithoutExtension(file), new Validator(i18n("install.new_game.malformed"), HMCLGameRepository::isValidInstanceId), new Validator(i18n("install.new_game.already_exists"), newVersionName -> !repository.instanceIdConflicts(newVersionName)));
     }
 
     public static void duplicateVersion(HMCLGameRepository repository, String version) {
@@ -206,23 +206,23 @@ public final class Versions {
                 new PromptDialogPane.Builder(i18n("version.manage.duplicate.prompt"), (res, handler) -> {
                     String newVersionName = ((PromptDialogPane.Builder.StringQuestion) res.get(1)).getValue();
                     boolean copySaves = ((PromptDialogPane.Builder.BooleanQuestion) res.get(2)).getValue();
-                    Task.runAsync(() -> repository.duplicateVersion(version, newVersionName, copySaves))
-                            .thenComposeAsync(repository.refreshVersionsAsync())
+                    Task.runAsync(() -> repository.duplicateInstance(new GameInstanceID(version), new GameInstanceID(newVersionName), copySaves))
+                            .thenComposeAsync(repository.refreshAsync())
                             .whenComplete(Schedulers.javafx(), (result, exception) -> {
                                 if (exception == null) {
                                     handler.resolve();
                                 } else {
                                     handler.reject(StringUtils.getStackTrace(exception));
-                                    if (!repository.versionIdConflicts(newVersionName)) {
-                                        repository.removeVersionFromDisk(newVersionName);
+                                    if (!repository.instanceIdConflicts(newVersionName)) {
+                                        repository.removeInstanceFromDisk(new GameInstanceID(newVersionName));
                                     }
                                 }
                             }).start();
                 })
                         .addQuestion(new PromptDialogPane.Builder.HintQuestion(i18n("version.manage.duplicate.confirm")))
                         .addQuestion(new PromptDialogPane.Builder.StringQuestion(null, version,
-                                new Validator(i18n("install.new_game.malformed"), HMCLGameRepository::isValidVersionId),
-                                new Validator(i18n("install.new_game.already_exists"), newVersionName -> !repository.versionIdConflicts(newVersionName))))
+                                new Validator(i18n("install.new_game.malformed"), HMCLGameRepository::isValidInstanceId),
+                                new Validator(i18n("install.new_game.already_exists"), newVersionName -> !repository.instanceIdConflicts(newVersionName))))
                         .addQuestion(new PromptDialogPane.Builder.BooleanQuestion(i18n("version.manage.duplicate.duplicate_save"), false)));
     }
 
@@ -231,7 +231,7 @@ public final class Versions {
     }
 
     public static void updateGameAssets(HMCLGameRepository repository, String version) {
-        TaskExecutor executor = new GameAssetDownloadTask(repository.getDependency(), repository.getVersion(version), GameAssetDownloadTask.DOWNLOAD_INDEX_FORCIBLY, true)
+        TaskExecutor executor = new GameAssetDownloadTask(repository.getDependency(), repository.require(version).getManifest(), GameAssetDownloadTask.DOWNLOAD_INDEX_FORCIBLY, true)
                 .executor();
         Controllers.taskDialog(executor, i18n("version.manage.redownload_assets_index"), TaskCancellationAction.NO_CANCEL);
         executor.start();
@@ -239,7 +239,7 @@ public final class Versions {
 
     public static void cleanVersion(HMCLGameRepository repository, String id) {
         try {
-            repository.clean(id);
+            repository.clean(new GameInstanceID(id));
         } catch (IOException e) {
             LOG.warning("Unable to clean game directory", e);
         }
@@ -255,8 +255,8 @@ public final class Versions {
         if (!checkVersionForLaunching(repository, id)) return;
         FileChooser chooser = new FileChooser();
         chooser.setTitle(i18n("version.launch_script.save"));
-        if (Files.isDirectory(repository.getRunDirectory(id)))
-            chooser.setInitialDirectory(repository.getRunDirectory(id).toFile());
+        if (Files.isDirectory(repository.require(id).getRunDirectory()))
+            chooser.setInitialDirectory(repository.require(id).getRunDirectory().toFile());
         String ext = switch (OperatingSystem.CURRENT_OS) {
             case WINDOWS -> "bat";
             case MACOS -> "command";
@@ -289,7 +289,7 @@ public final class Versions {
         if (!checkVersionForLaunching(repository, id))
             return;
         ensureSelectedAccount(account -> {
-            LauncherHelper launcherHelper = new LauncherHelper(repository, account, id);
+            LauncherHelper launcherHelper = new LauncherHelper(repository.require(id), account);
             for (Consumer<LauncherHelper> injecter : injecters) {
                 injecter.accept(launcherHelper);
             }

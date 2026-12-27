@@ -30,7 +30,7 @@ final class InstanceJava {
     private InstanceJava() {}
 
     /// Resolves candidates off the UI thread using the launcher's own compatibility rules.
-    static Task<JavaRuntime> select(String policy, @Nullable GameVersionNumber game, Version version) {
+    static Task<JavaRuntime> select(String policy, @Nullable GameVersionNumber game, GameInstanceManifest version) {
         return Task.supplyAsync(() -> {
             Path executable = Path.of("runtime", "bin", "java.exe").toAbsolutePath();
             @Nullable JavaRuntime bundled = null;
@@ -67,12 +67,12 @@ final class InstanceJava {
     }
 
     /// Applies the same architecture and mandatory game constraints as automatic selection.
-    static boolean compatible(JavaRuntime java, @Nullable GameVersionNumber game, Version version) {
+    static boolean compatible(JavaRuntime java, @Nullable GameVersionNumber game, GameInstanceManifest version) {
         return JavaManager.findSuitableJava(List.of(java), game, version) != null;
     }
 
     /// Offers compatible runtimes and explicit, cancellable recovery through a folder or executable.
-    private static void choose(Map<JavaRuntime,String> sources, @Nullable JavaRuntime unavailable, @Nullable GameVersionNumber game, Version version,
+    private static void choose(Map<JavaRuntime,String> sources, @Nullable JavaRuntime unavailable, @Nullable GameVersionNumber game, GameInstanceManifest version,
                                CompletableFuture<JavaRuntime> result) {
         VBox rows = new VBox(6);
         ToggleGroup group = new ToggleGroup();

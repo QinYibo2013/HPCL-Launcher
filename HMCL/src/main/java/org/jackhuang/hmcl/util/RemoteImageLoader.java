@@ -85,7 +85,7 @@ public abstract class RemoteImageLoader {
             }
         }
 
-        createLoadTask(downloadProvider.injectURLWithCandidates(url)).whenComplete(Schedulers.javafx(), (result, exception) -> {
+        createLoadTask(downloadProvider.getDownloadCandidates(url)).whenComplete(Schedulers.javafx(), (result, exception) -> {
             Image image;
             if (exception == null) {
                 image = result;
