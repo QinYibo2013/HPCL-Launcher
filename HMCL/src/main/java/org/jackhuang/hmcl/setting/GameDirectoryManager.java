@@ -211,6 +211,8 @@ public final class GameDirectoryManager {
         selectedGameDirectory.set(portableGameDirectory != null ? portableGameDirectory
                 : currentGameDirectory != null ? currentGameDirectory : mergedGameDirectories.get(0));
 
+    }
+
     /// Restores selection and notifies consumers after the selected repository publishes a loaded snapshot.
     private static void onSelectedRepositorySnapshotChanged() {
         @Nullable HMCLGameRepository repository = selectedRepository.get();

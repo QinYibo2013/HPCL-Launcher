@@ -3,7 +3,7 @@ on:
   push:
     branches: [port-3173]
 permissions:
-  contents: write
+  contents: read
 jobs:
   compile:
     if: github.repository == 'QinYibo2013/HPCL-Launcher'
@@ -11,25 +11,29 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          fetch-depth: 1
+          persist-credentials: false
       - uses: actions/setup-java@v5
         with:
           distribution: zulu
           java-version: '21'
           java-package: jdk+fx
       - uses: gradle/actions/setup-gradle@v5
-      - name: Prepare isolated sources
-        run: |
-          git remote add hmcl https://github.com/HMCL-dev/HMCL.git
-          git fetch -q --depth=1 --no-tags hmcl b81196481bdbc4d1efe5c7dcb5fe5ab0dc35d6ce fbcc17472f08e877d60d6b715734e8054e9e61ee
-          python3 port.py
-          git add HMCL HMCLCore HMCLBoot gradle/libs.versions.toml minecraft/libraries
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -qm "Integrate pinned 3.17.3 sources into isolated compiler workspace"
-          git push origin HEAD:refs/heads/port-3173
-          git config --local --unset-all http.https://github.com/.extraheader || true
       - name: Compile
         run: |
           echo 'allprojects { tasks.withType(JavaCompile).configureEach { options.compilerArgs.addAll(["-Xmaxerrs","3000"]) } }' > /tmp/port.gradle
-          ./gradlew -I /tmp/port.gradle :HMCL:compileJava --no-daemon --console=plain > /tmp/buildlog 2>&1 || { tail -n 12000 /tmp/buildlog | sed -e 's@/home/runner/work/HPCL-Launcher/HPCL-Launcher/@@g' | head -n 7000; exit 1; }
+          ./gradlew -I /tmp/port.gradle :HMCL:compileJava --no-daemon --console=plain > /tmp/buildlog 2>&1 || {
+            python3 - <<'PY'
+          import re
+          lines=open('/tmp/buildlog').read().split('FAILURE:')[0].splitlines()
+          print("++DIAGNOSTICS++")
+          for i,line in enumerate(lines):
+              if '.java:' not in line or ': error:' not in line: continue
+              path,err=line.split(': error:',1)
+              what=next((s.split('symbol:')[-1].strip() for s in lines[i+1:i+5] if 'symbol:' in s),err.strip())
+              print(path.split('/')[-1]+'|'+what+'|'+lines[i+1].strip())
+          print("++END++")
+          PY
+            tail -n 18 /tmp/buildlog
+            exit 1
+          }
+          tail -n 12 /tmp/buildlog

@@ -58,7 +58,10 @@ public final class HMCLGameRepository extends DefaultGameRepository {
     public HMCLGameRepository(GameDirectory gameDirectory) {
         super(gameDirectory.getPath().toPath());
         this.gameDirectory = gameDirectory;
-        this.selectedInstanceId = Bindings.valueAt(settings().getSelectedInstance(), gameDirectory.getId());
+        this.selectedInstanceId = Bindings.createObjectBinding(() -> {
+            String id = settings().getSelectedInstance(gameDirectory.getId());
+            return id != null && GameInstanceID.isValid(id) ? new GameInstanceID(id) : null;
+        }, settings().getSelectedInstance());
         this.selectedInstance = new ReadOnlyObjectWrapper<>(this, "selectedInstance");
         this.selectedInstance.bind(Bindings.createObjectBinding(
                 this::resolveSelectedInstance,
@@ -160,7 +163,7 @@ public final class HMCLGameRepository extends DefaultGameRepository {
         if (instance != null && instance.getRepository() != this) {
             throw new IllegalArgumentException("Selected instance belongs to another repository");
         }
-        settings().setSelectedInstance(gameDirectory.getId(), instance != null ? instance.getId() : null);
+        settings().setSelectedInstance(gameDirectory.getId(), instance != null ? instance.getId().toString() : null);
     }
 
     /// Restores a valid selected instance after repository instances are loaded.
