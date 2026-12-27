@@ -23,7 +23,7 @@ C=Path('HMCLCore/src/main/java/org/jackhuang/hmcl')
 A=Path('HMCL/src/main/resources/assets')
 restore(u,'HMCLCore/src','HMCLBoot/src','minecraft/libraries','gradle/libs.versions.toml')
 Path('HMCLCore/build.gradle.kts').write_text(read(u,'HMCLCore/build.gradle.kts').split('tasks.register("updateClientSha1"')[0].replace('    mustRunAfter("updateClientSha1")\n\n','').rstrip()+'\n')
-for path in ['auth/OAuth','auth/microsoft/MicrosoftService','auth/microsoft/MicrosoftAccount','auth/yggdrasil/YggdrasilService','task/FetchTask','task/AsyncTaskExecutor','modpack/multimc/MultiMCComponents']:
+for path in ['auth/OAuth','auth/microsoft/MicrosoftService','auth/microsoft/MicrosoftAccount','auth/yggdrasil/YggdrasilService','task/FetchTask','task/AsyncTaskExecutor']:
  p=C/(path+'.java')
  if p.exists() and sp.call(['git','cat-file','-e','HEAD:'+str(p)],stderr=sp.DEVNULL)==0:merge(p)
 for path in git('diff','--name-only',b,'HEAD','--','HMCLCore/src/test').decode().splitlines():
@@ -41,3 +41,21 @@ for name in ['IdentityPropertyKey','RegionUtils','SynchronizedExceptionalLazy','
  if sp.call(['git','cat-file','-e',u+':'+str(p)],stderr=sp.DEVNULL)==0:restore(u,p)
 for n in ['natives.json','addon/mod.csv','addon/modpack.csv']:
  if sp.call(['git','cat-file','-e',u+':'+str(A/n)],stderr=sp.DEVNULL)==0:restore(u,A/n)
+
+sub(C/'modpack/multimc/MultiMCComponents.java','Base64.getDecoder().decode(', 'org.jackhuang.hmcl.util.Base64Utils.decode(')
+restore(u,H/'util/NativePatcher.java')
+for p in H.rglob('*.java'):
+ if 'game' in p.relative_to(H).parts[:1] or 'java' in p.relative_to(H).parts[:1]:continue
+ if 'upgrade' in p.parts:continue
+ s=p.read_text()
+ if not re.search(r'\b(Version|LibraryAnalyzer|VersionNotFoundException)\b',s):continue
+ s=s.replace('org.jackhuang.hmcl.download.LibraryAnalyzer','org.jackhuang.hmcl.game.GameComponentAnalyzer')
+ s=s.replace('org.jackhuang.hmcl.game.Version;', 'org.jackhuang.hmcl.game.GameInstanceManifest;')
+ s=s.replace('org.jackhuang.hmcl.game.VersionNotFoundException','org.jackhuang.hmcl.game.NoSuchGameInstanceException')
+ s=s.replace('LibraryAnalyzer.LibraryType','GameComponentType').replace('LibraryAnalyzer','GameComponentAnalyzer')
+ if 'GameComponentType' in s and 'import org.jackhuang.hmcl.game.*;' not in s:
+  s=s.replace('import org.jackhuang.hmcl.game.GameComponentAnalyzer;', 'import org.jackhuang.hmcl.game.GameComponentAnalyzer;\nimport org.jackhuang.hmcl.game.GameComponentType;')
+ if 'import org.jackhuang.hmcl.game.GameInstanceManifest;' in s or 'import org.jackhuang.hmcl.game.*;' in s:
+  s=re.sub(r'\bVersion\b','GameInstanceManifest',s)
+  s=s.replace('VersionNotFoundException','NoSuchGameInstanceException')
+ p.write_text(s)
