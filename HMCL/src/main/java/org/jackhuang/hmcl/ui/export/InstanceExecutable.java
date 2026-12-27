@@ -127,7 +127,7 @@ public final class InstanceExecutable {
 
         @Override
         public Node createPage(WizardController controller, int step, SettingsMap map) {
-            Path game = repository.getInstance(new org.jackhuang.hmcl.game.GameInstanceID(version)).getRunDirectory();
+            Path game = repository.require(version).getRunDirectory();
             JFXButton next = new JFXButton("开始打包");
             next.getStyleClass().add("dialog-accept");
             JFXButton cancel = new JFXButton("取消");
@@ -151,8 +151,8 @@ public final class InstanceExecutable {
             name.setAccessibleText("整合包名称");
             release.setAccessibleText("整合包版本");
             location.setAccessibleText("输出位置");
-            String minecraft = repository.getInstance(new org.jackhuang.hmcl.game.GameInstanceID(version)).getVersion().toString();
-            var analyzer = repository.getInstance(new org.jackhuang.hmcl.game.GameInstanceID(version)).getAnalyzer();
+            String minecraft = repository.require(version).getVersion().toString();
+            var analyzer = repository.require(version).getAnalyzer();
             List<String> components = new ArrayList<>(List.of("Minecraft " + minecraft));
             for (var mark : analyzer) {
                 if (mark.componentType().getPatchId().equals("game")) continue;
@@ -290,7 +290,7 @@ public final class InstanceExecutable {
                 boolean cropValue = crop.isSelected();
                 int generation = ++previewGeneration;
                 int kind = iconMode.getSelectionModel().getSelectedIndex();
-                @Nullable Path file = kind == 1 ? repository.getInstance(new org.jackhuang.hmcl.game.GameInstanceID(version)).getIconFile() : chosen.get();
+                @Nullable Path file = kind == 1 ? repository.require(version).getIconFile() : chosen.get();
                 exeIcon = null;
                 preview.setImage(null);
                 pending.set(true);
@@ -299,7 +299,7 @@ public final class InstanceExecutable {
                     validation.setText(kind == 1 ? "实例未设置本地图标，请选择图片或恢复默认。" : "请选择图标文件。");
                     return;
                 }
-                @Nullable javafx.scene.image.Image fallback = kind == 1 && file == null ? repository.getInstance(new org.jackhuang.hmcl.game.GameInstanceID(version)).getIconImage() : null;
+                @Nullable javafx.scene.image.Image fallback = kind == 1 && file == null ? repository.require(version).getIconImage() : null;
                 int width = fallback == null ? 0 : (int)fallback.getWidth();
                 int height = fallback == null ? 0 : (int)fallback.getHeight();
                 int[] pixels = new int[width * height];
@@ -606,7 +606,7 @@ public final class InstanceExecutable {
                                @Nullable String language, ExportProgress progress) throws Exception {
         progress.phase("正在分析游戏实例");
         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
-        var analyzer = repository.getInstance(new org.jackhuang.hmcl.game.GameInstanceID(version)).getAnalyzer();
+        var analyzer = repository.require(version).getAnalyzer();
         if (!compat) for (var component : analyzer) {
             if (!Set.of("game", "forge", "neoforge", "fabric", "quilt").contains(component.componentType().getPatchId()))
                 throw new IOException("Modrinth 清单无法重建此组件：" + component.componentType().getPatchId());
@@ -615,7 +615,7 @@ public final class InstanceExecutable {
         List<String> allowed = new ArrayList<>();
         // An empty whitelist means "include everything" to the legacy exporter.
         allowed.add("/");
-        Path root = repository.getInstance(new org.jackhuang.hmcl.game.GameInstanceID(version)).getRunDirectory();
+        Path root = repository.require(version).getRunDirectory();
         for (String relative : contents.files()) {
             progress.file(relative);
             String[] parts = relative.split("/", -1);
@@ -640,9 +640,9 @@ public final class InstanceExecutable {
             progress.phase(compat ? "正在准备实例文件容器" : "正在检查依赖并压缩整合包");
             if (compat) {
                 try (var empty = new ZipOutputStream(Files.newOutputStream(pack))) { empty.finish(); }
-            } else new ModrinthModpackExportTask(repository.getInstance(new org.jackhuang.hmcl.game.GameInstanceID(version)), info, pack).execute();
+            } else new ModrinthModpackExportTask(repository.require(version), info, pack).execute();
             progress.phase(compat ? "正在处理所选配置和附加文件" : "正在处理模组、资源包及所选文件");
-            InstanceOverrides.add(pack, repository.getInstanceRoot(new org.jackhuang.hmcl.game.GameInstanceID(version)), root, includeSettings, world, contents, !compat, language, progress);
+            InstanceOverrides.add(pack, repository.getVersionRoot(version), root, includeSettings, world, contents, !compat, language, progress);
             Path temporary = Files.createTempFile(output.getParent(), ".hpcl-", ".tmp");
             try {
                 @Nullable CompatPackage spec = null;

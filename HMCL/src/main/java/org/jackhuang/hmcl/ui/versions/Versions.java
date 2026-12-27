@@ -16,6 +16,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 package org.jackhuang.hmcl.ui.versions;
+import org.jackhuang.hmcl.util.gson.JsonUtils;
+import java.util.concurrent.atomic.AtomicReference;
+import org.jackhuang.hmcl.util.i18n.I18n;
 
 import org.jackhuang.hmcl.setting.GameDirectoryManager;
 
@@ -166,10 +169,15 @@ public final class Versions {
     }
 
     public static void installFromJson(HMCLGameRepository repository, Path file) {
-        GameInstanceManifest version;
+        GameInstanceManifest manifest;
         try {
-            version = repository.readVersionJson(file);
+            manifest = JsonUtils.fromJsonFile(file, GameInstanceManifest.class);
+            if (manifest == null)
+                throw new IllegalArgumentException("Missing game manifest");
+            if (manifest.inheritsFrom() != null)
+                throw new IllegalArgumentException("Game manifest inherits from another manifest");
         } catch (Exception e) {
+            LOG.warning("Failed to read game manifest from " + file, e);
             Controllers.dialog(i18n("install.new_game.malformed_json"), i18n("message.error"), MessageDialogPane.MessageType.ERROR);
             return;
         }
@@ -177,25 +185,54 @@ public final class Versions {
         Controllers.prompt(i18n("version.manage.duplicate.prompt"), (result, handler) -> {
             handler.resolve();
 
+            GameInstanceID instanceId = new GameInstanceID(result);
+
             DefaultDependencyManager dependencyManager = repository.getDependency();
-            GameInstanceManifest newVersion = version.setId(result).setJar(result);
+            GameInstanceManifest newManifest = manifest.withId(instanceId).withJar(instanceId);
+            GameDownloadTask gameDownloadTask = new GameDownloadTask(
+                    dependencyManager,
+                    newManifest);
+            AtomicReference<GameRepositoryDraft> activeDraft = new AtomicReference<>();
 
             Controllers.taskDialog(
-                    Task.allOf(new GameDownloadTask(dependencyManager, null, newVersion),
+                    Task.supplyAsync(() -> {
+                                GameRepositoryDraft draft = repository.openDraft();
+                                activeDraft.set(draft);
+                                return draft;
+                            })
+                            .thenComposeAsync(draft -> Task.allOf(
+                                    gameDownloadTask,
                                     Task.allOf(
-                                            new GameAssetDownloadTask(dependencyManager, newVersion, GameAssetDownloadTask.DOWNLOAD_INDEX_FORCIBLY, true),
-                                            new GameLibrariesTask(dependencyManager, newVersion, true)
-                                    ).withRunAsync(() -> {
-                                        // ignore failure
-                                    }))
-                            .thenComposeAsync(repository.saveAsync(newVersion))
-                            .thenRunAsync(repository::refresh)
+                                            new GameAssetDownloadTask(
+                                                    dependencyManager,
+                                                    newManifest,
+                                                    GameAssetDownloadTask.DOWNLOAD_INDEX_FORCIBLY,
+                                                    true),
+                                            new GameLibrariesTask(dependencyManager, newManifest, true))
+                                            .withRunAsync(() -> {
+                                                // ignore failure
+                                            })))
+                            .thenAcceptAsync(ignored -> {
+                                GameRepositoryDraft draft = activeDraft.get();
+                                if (draft == null) {
+                                    throw new IllegalStateException("Game repository draft is unavailable");
+                                }
+                                draft.put(newManifest);
+                                draft.putPrimaryJar(instanceId, gameDownloadTask.getResult());
+                                draft.commit();
+                            })
+                            .whenComplete(exception -> {
+                                GameRepositoryDraft draft = activeDraft.getAndSet(null);
+                                if (draft != null && draft.isOpen()) {
+                                    draft.abort();
+                                }
+                            })
                             .whenComplete(Schedulers.javafx(), (exception) -> {
                                 if (exception == null) {
-                                    repository.selectId(result);
+                                    repository.setSelectedInstance(repository.getInstance(instanceId));
                                 } else {
                                     Controllers.dialog(
-                                            DownloadProviders.localizeErrorMessage(exception), i18n("install.failed"), MessageDialogPane.MessageType.ERROR);
+                                            I18n.localizeErrorMessage(exception), i18n("install.failed"), MessageDialogPane.MessageType.ERROR);
                                 }
                             }), i18n("install.new_game"), TaskCancellationAction.NORMAL);
         }, FileUtils.getNameWithoutExtension(file), new Validator(i18n("install.new_game.malformed"), HMCLGameRepository::isValidInstanceId), new Validator(i18n("install.new_game.already_exists"), newVersionName -> !repository.instanceIdConflicts(newVersionName)));
@@ -231,7 +268,7 @@ public final class Versions {
     }
 
     public static void updateGameAssets(HMCLGameRepository repository, String version) {
-        TaskExecutor executor = new GameAssetDownloadTask(repository.getDependency(), repository.require(version).getManifest(), GameAssetDownloadTask.DOWNLOAD_INDEX_FORCIBLY, true)
+        TaskExecutor executor = new GameAssetDownloadTask(repository.getDependency(), repository.require(version).getResolvedManifest(), GameAssetDownloadTask.DOWNLOAD_INDEX_FORCIBLY, true)
                 .executor();
         Controllers.taskDialog(executor, i18n("version.manage.redownload_assets_index"), TaskCancellationAction.NO_CANCEL);
         executor.start();

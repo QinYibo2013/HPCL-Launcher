@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (C) 2021 The HMCL Authors
 // SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-HMCL
 package org.jackhuang.hmcl.game;
+import org.jackhuang.hmcl.auth.microsoft.MicrosoftAccount;
+import org.jackhuang.hmcl.setting.Accounts;
 
 import com.jfoenix.controls.JFXButton;
 import javafx.stage.Stage;
@@ -81,6 +83,7 @@ public final class LauncherHelper {
         this.launcherVisibility = setting.getInheritable(GameSettings::launcherVisibilityProperty);
         this.showLogs = setting.getInheritable(GameSettings::showLogsProperty);
         this.launchingStepsPane.setTitle(i18n("instance.launch.title", this.gameInstance.id.id()));
+        this.launchingStepsPane.setSuppressFromTaskLayer(true);
     }
 
     public HMCLGameInstance getGameInstance() {
@@ -123,7 +126,6 @@ public final class LauncherHelper {
 
         LOG.info("Launching game instance: " + gameInstance.getId());
 
-        Controllers.dialog(launchingStepsPane);
         launch0();
     }
 
@@ -313,10 +315,10 @@ public final class LauncherHelper {
                         if (launcherVisibility == LauncherVisibility.CLOSE)
                             Launcher.stopApplication();
                         else
-                            launchingStepsPane.setCancel(it -> {
+                            launchingStepsPane.setCancel(new TaskCancellationAction(it -> {
                                 process.stop();
                                 it.fireEvent(new DialogCloseEvent());
-                            });
+                            }));
                     } else {
                         runLater(() -> {
                             launchingStepsPane.fireEvent(new DialogCloseEvent());
@@ -429,13 +431,18 @@ public final class LauncherHelper {
             }
         });
 
-        launchingStepsPane.startExecutor();
+        Controllers.showLaunchProgress(executor, gameInstance.getId().id(), account, () -> executor.cancel());
+        executor.start();
     }
 
     /// Checks launch requirements, allowing required Java downloads to share this launch's execution slot.
     private Task<JavaRuntime> checkGameState(HMCLGameInstance gameInstance, GameSettings.Effective setting, GameInstanceManifest manifest) {
         GameComponentAnalyzer analyzer = GameComponentAnalyzer.analyze(manifest, gameInstance.getVersion());
         GameVersionNumber gameVersion = gameInstance.getVersion();
+
+        String instancePolicy = System.getenv("HPCL_INSTANCE_JAVA");
+        if (instancePolicy != null && List.of("ask", "local", "bundled").contains(instancePolicy))
+            return InstanceJava.select(instancePolicy, gameVersion, manifest).withStage("launch.state.java");
 
         Task<JavaRuntime> getJavaTask = Task.supplyAsync(() -> {
             try {
@@ -743,10 +750,6 @@ public final class LauncherHelper {
                 i18n("message.warning"),
                 MessageType.QUESTION)
                 .yesOrNo(() -> {
-                    if (!launchingStepsPane.canStartChild()) {
-                        future.completeExceptionally(new CancellationException());
-                        return;
-                    }
                     DownloadProvider downloadProvider = repository.getDependency().getDownloadProvider();
                     Controllers.taskDialog(JavaManager.getDownloadJavaTask(downloadProvider, SYSTEM_PLATFORM, javaVersion)
                             .whenComplete(Schedulers.javafx(), (result, exception) -> {
@@ -760,49 +763,32 @@ public final class LauncherHelper {
                                     }
                                     future.completeExceptionally(new CancellationException());
                                 }
-                            }), i18n("download.java"), it -> future.completeExceptionally(new CancellationException()), launchingStepsPane);
+                            }), i18n("download.java"), new TaskCancellationAction(() -> future.completeExceptionally(new CancellationException())));
                 }, () -> future.completeExceptionally(new CancellationException())).build());
 
         return future;
     }
 
+    /// All launch paths, including world quick play and exported instances, converge here.
+    /// Microsoft accounts are verified for ownership when a client id is configured; offline and
+    /// external accounts are allowed to log in and launch as in upstream HMCL.
     private Task<AuthInfo> logIn(Account account) {
-        return Task.composeAsync(() -> {
-            try {
-                if (disableOfflineSkin && account instanceof OfflineAccount offlineAccount)
-                    return Task.completed(offlineAccount.logInWithoutSkin());
-                else
-                    return Task.completed(account.logIn());
-            } catch (CredentialExpiredException e) {
-                LOG.info("Credential has expired", e);
+        if (account instanceof MicrosoftAccount microsoft && !Accounts.OAUTH_CALLBACK.getClientId().isEmpty()) {
+            return Task.supplyAsync(() -> {
+                try {
+                    return microsoft.verifyForLaunch();
+                } catch (CredentialExpiredException e) {
+                    // A successful interactive login has just checked ownership and profile.
+                    return DialogController.logIn(microsoft);
+                }
+            });
+        }
 
-                return Task.completed(DialogController.logIn(account));
-            } catch (AuthenticationException e) {
-                LOG.warning("Authentication failed, try skipping refresh", e);
-
-                CompletableFuture<Task<AuthInfo>> future = new CompletableFuture<>();
-                runInFX(() -> {
-                    JFXButton loginOfflineButton = new JFXButton(i18n("account.login.skip"));
-                    loginOfflineButton.setOnAction(event -> {
-                        try {
-                            future.complete(Task.completed(account.playOffline()));
-                        } catch (AuthenticationException e2) {
-                            future.completeExceptionally(e2);
-                        }
-                    });
-                    JFXButton retryButton = new JFXButton(i18n("account.login.retry"));
-                    retryButton.setOnAction(event -> {
-                        future.complete(logIn(account));
-                    });
-                    Controllers.dialog(new MessageDialogPane.Builder(i18n("account.failed.server_disconnected"), i18n("account.failed"), MessageType.ERROR)
-                            .addAction(loginOfflineButton)
-                            .addAction(retryButton)
-                            .addCancel(() ->
-                                    future.completeExceptionally(new CancellationException()))
-                            .build());
-                });
-                return Task.fromCompletableFuture(future).thenComposeAsync(task -> task);
-            }
+        return Task.supplyAsync(() -> {
+            if (disableOfflineSkin && account instanceof OfflineAccount offlineAccount)
+                return offlineAccount.logInWithoutSkin();
+            else
+                return account.logIn();
         });
     }
 

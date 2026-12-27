@@ -132,7 +132,7 @@ public final class HMCLLocalizedDownloadListPage extends DownloadListPage {
             return I18n.getResourceBundle().getString(key);
         } catch (MissingResourceException e) {
             LOG.warning("Cannot find key " + key + " in resource bundle");
-            if (self instanceof CurseForgeRemoteAddonRepository.getInstance()ategory curseCategory) {
+            if (self instanceof CurseForgeRemoteAddonRepository.Category curseCategory) {
                 return curseCategory.getName();
             }
             return category;
