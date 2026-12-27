@@ -76,7 +76,7 @@ public record LaunchShortcut(GameDirectoryID directory, String version, @Nullabl
                 Controllers.dialog(i18n("hpcl.login.script"));
             } else if (target.world() == null) {
                 Versions.launch(repository, target.version());
-            } else if (Files.isDirectory(repository.getSavesDirectory(target.version()).resolve(target.world()), LinkOption.NOFOLLOW_LINKS)) {
+            } else if (Files.isDirectory(repository.require(target.version()).getSavesDirectory().resolve(target.world()), LinkOption.NOFOLLOW_LINKS)) {
                 Versions.launchAndEnterWorld(repository, target.version(), target.world());
             } else {
                 Controllers.dialog(i18n("hpcl.login.script"));

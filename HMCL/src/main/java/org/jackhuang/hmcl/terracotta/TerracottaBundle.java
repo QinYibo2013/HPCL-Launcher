@@ -66,7 +66,7 @@ public final class TerracottaBundle {
     public Task<Path> download(AbstractTerracottaProvider.DownloadContext context) {
         return Task.supplyAsync(() -> Files.createTempFile("terracotta-", ".tar.gz"))
                 .thenComposeAsync(Schedulers.javafx(), pkg -> {
-                    FileDownloadTask download = new FileDownloadTask(links, pkg, hash) {
+                    FileDownloadTask download = new FileDownloadTask(org.jackhuang.hmcl.download.DownloadCandidates.ofUrls(links.stream().map(link -> org.glavo.url.WebURL.parse(link.toString())).toList()), pkg, hash) {
                         @Override
                         protected Context getContext(@Nullable UrlResponseInfo response, boolean checkETag, @Nullable String bmclapiHash) throws IOException {
                             FetchTask.Context delegate = super.getContext(response, checkETag, bmclapiHash);

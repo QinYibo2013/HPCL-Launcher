@@ -307,7 +307,17 @@ final class ModListPageSkin extends SkinBase<ModListPage> {
 
         ModInfoObject(LocalModFile localModFile) {
             this.localModFile = localModFile;
-            this.active = localModFile.activeProperty();
+            this.active = new javafx.beans.property.SimpleBooleanProperty(localModFile.isActive());
+            localModFile.activeProperty().addListener((obs, old, value) -> active.set(value));
+            active.addListener((obs, old, value) -> {
+                if (value == localModFile.isActive()) return;
+                try {
+                    localModFile.setActive(value);
+                } catch (java.io.IOException e) {
+                    org.jackhuang.hmcl.util.logging.Logger.LOG.warning("Cannot change add-on state", e);
+                    active.set(localModFile.isActive());
+                }
+            });
 
             this.modTranslations = ModTranslations.MOD.getMod(localModFile.getId(), localModFile.getName());
         }
@@ -427,17 +437,18 @@ final class ModListPageSkin extends SkinBase<ModListPage> {
 
             if (StringUtils.isNotBlank(modInfo.getModInfo().getId())) {
                 for (Pair<String, ? extends RemoteAddonRepository> item : Arrays.asList(
-                        pair("addon.curseforge", CurseForgeRemoteAddonRepository.MODS),
-                        pair("addon.modrinth", ModrinthRemoteAddonRepository.MODS)
+                        pair("addon.curseforge", CurseForgeRemoteAddonRepository.getInstance()),
+                        pair("addon.modrinth", ModrinthRemoteAddonRepository.getInstance())
                 )) {
                     RemoteAddonRepository repository = item.getValue();
                     JFXHyperlink button = new JFXHyperlink(i18n(item.getKey()));
                     Task.runAsync(() -> {
                         Optional<RemoteAddon.Version> versionOptional = repository.getRemoteVersionByLocalFile(modInfo.getModInfo().getFile());
                         if (versionOptional.isPresent()) {
-                            RemoteAddon remoteAddon = repository.getModById(DownloadProviders.getDownloadProvider(), versionOptional.get().modid());
+                            RemoteAddon remoteAddon = repository.getAddonById(DownloadProviders.getDownloadProvider(), versionOptional.get().projectId());
                             FXUtils.runInFX(() -> {
-                                for (ModLoaderType modLoaderType : versionOptional.get().loaders()) {
+                                for (var addonLoader : versionOptional.get().loaders()) {
+                                if (!(addonLoader.type() instanceof ModLoaderType modLoaderType)) continue;
                                     String loaderName = switch (modLoaderType) {
                                         case FORGE -> i18n("install.installer.forge");
                                         case CLEANROOM -> i18n("install.installer.cleanroom");

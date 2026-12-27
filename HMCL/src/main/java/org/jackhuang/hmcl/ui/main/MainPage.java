@@ -67,7 +67,7 @@ import org.jackhuang.hmcl.ui.pcl.PCLLoading;
 import org.jackhuang.hmcl.ui.pcl.PCLScrollViewer;
 import org.jackhuang.hmcl.ui.pcl.PCLTheme;
 import org.jackhuang.hmcl.ui.versions.Versions;
-import org.jackhuang.hmcl.upgrade.ComponentRemoteVersion;
+import org.jackhuang.hmcl.upgrade.RemoteVersion;
 import org.jackhuang.hmcl.upgrade.UpdateChecker;
 import org.jackhuang.hmcl.upgrade.UpdateHandler;
 import org.jackhuang.hmcl.util.*;
@@ -97,7 +97,7 @@ public final class MainPage extends StackPane implements DecoratorPage {
     private final StringProperty currentGame = new SimpleStringProperty(this, "currentGame");
     private final BooleanProperty showUpdate = new SimpleBooleanProperty(this, "showUpdate");
     private final BooleanProperty showUpdateDialog = new SimpleBooleanProperty(this, "showUpdateDialog");
-    private final ObjectProperty<ComponentRemoteVersion> latestVersion = new SimpleObjectProperty<>(this, "latestVersion");
+    private final ObjectProperty<RemoteVersion> latestVersion = new SimpleObjectProperty<>(this, "latestVersion");
     private final ObservableList<GameInstanceManifest> versions = FXCollections.observableArrayList();
     private HMCLGameRepository repository;
 
@@ -140,7 +140,7 @@ public final class MainPage extends StackPane implements DecoratorPage {
     /// PCL `PageLaunchRight.PanLog`: a live, read-only launch log card.
     private Label launchLog;
 
-    private ComponentRemoteVersion lastShownVersion;
+    private RemoteVersion lastShownVersion;
 
     {
         HBox titleNode = new HBox(8);
@@ -857,7 +857,7 @@ public final class MainPage extends StackPane implements DecoratorPage {
     }
 
     private void onUpgrade() {
-        ComponentRemoteVersion target = UpdateChecker.getLatestVersion();
+        RemoteVersion target = UpdateChecker.getLatestVersion();
         if (target == null) {
             return;
         }
@@ -922,15 +922,15 @@ public final class MainPage extends StackPane implements DecoratorPage {
         this.showUpdateDialog.set(showUpdateDialog);
     }
 
-    public ComponentRemoteVersion getLatestVersion() {
+    public RemoteVersion getLatestVersion() {
         return latestVersion.get();
     }
 
-    public ObjectProperty<ComponentRemoteVersion> latestVersionProperty() {
+    public ObjectProperty<RemoteVersion> latestVersionProperty() {
         return latestVersion;
     }
 
-    public void setLatestVersion(ComponentRemoteVersion latestVersion) {
+    public void setLatestVersion(RemoteVersion latestVersion) {
         this.latestVersion.set(latestVersion);
     }
 

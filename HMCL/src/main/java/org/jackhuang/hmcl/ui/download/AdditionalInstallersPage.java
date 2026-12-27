@@ -39,7 +39,7 @@ import static org.jackhuang.hmcl.util.i18n.I18n.i18n;
 
 class AdditionalInstallersPage extends AbstractInstallersPage {
     protected final BooleanProperty compatible = new SimpleBooleanProperty();
-    protected final GameRepository repository;
+    protected final HMCLGameRepository repository;
     protected final String gameVersion;
     protected final GameInstanceManifest version;
 

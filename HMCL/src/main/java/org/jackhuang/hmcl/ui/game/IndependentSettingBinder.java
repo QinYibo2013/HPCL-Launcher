@@ -621,7 +621,7 @@ final class IndependentSettingBinder {
 
         long memoryAllocated;
         if (Boolean.TRUE.equals(autoMemory)) {
-            memoryAllocated = HMCLGameRepository.getAutoAllocatedMemory(memoryStatus.available());
+            memoryAllocated = HMCLGameRepository.getAutoAllocatedMemory(memoryStatus, org.jackhuang.hmcl.util.platform.Platform.SYSTEM_PLATFORM);
         } else if (maxMemory != null && maxMemory > 0) {
             memoryAllocated = maxMemory * 1024L * 1024L;
         } else {

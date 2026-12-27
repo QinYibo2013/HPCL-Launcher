@@ -59,8 +59,8 @@ public final class GameListPopupMenu extends StackPane {
                             HMCLGameRepository repository, List<GameInstanceManifest> versions) {
         GameListPopupMenu menu = new GameListPopupMenu();
         menu.getItems().setAll(versions.stream()
-                .filter(it -> repository.hasVersion(it.getId()))
-                .map(it -> new GameItem(repository, it.getId()))
+                .filter(it -> repository.hasVersion(it.id().id()))
+                .map(it -> new GameItem(repository, it.id().id()))
                 .toList());
         JFXPopup popup = new JFXPopup(menu);
         popup.show(owner, vAlign, hAlign, initOffsetX, initOffsetY);

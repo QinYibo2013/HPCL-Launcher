@@ -21,7 +21,7 @@ jobs:
       - name: Compile
         run: |
           echo 'allprojects { tasks.withType(JavaCompile).configureEach { options.compilerArgs.addAll(["-Xmaxerrs","3000"]) } }' > /tmp/port.gradle
-          ./gradlew -I /tmp/port.gradle :HMCL:compileJava --no-daemon --console=plain > /tmp/buildlog 2>&1 || {
+          ./gradlew -I /tmp/port.gradle :HMCL:compileTestJava :HMCLCore:compileTestJava :HMCL:jar --no-daemon --console=plain > /tmp/buildlog 2>&1 || {
             python3 - <<'PY'
           import re
           lines=open('/tmp/buildlog').read().split('FAILURE:')[0].splitlines()

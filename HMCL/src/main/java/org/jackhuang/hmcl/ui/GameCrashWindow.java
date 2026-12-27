@@ -382,7 +382,7 @@ public class GameCrashWindow extends Stage {
 
                 for (GameComponentType type : GameComponentType.values()) {
                     if (!type.getPatchId().isEmpty()) {
-                        java.util.Optional.ofNullable(analyzer.getVersion(type)).ifPresent(ver -> {
+                        Optional.ofNullable(analyzer.getVersion(type)).ifPresent(ver -> {
                             TwoLineListItem item = new TwoLineListItem();
                             item.getStyleClass().setAll("two-line-item-second-large");
                             item.setTitle(i18n("install.installer." + type.getPatchId()));

@@ -205,7 +205,7 @@ public class VersionPage extends DecoratorAnimatedPage implements DecoratorPage 
 
         HMCLGameRepository.InstanceReference currentInstanceReference = instanceReference.get();
         Path resourcesDir = currentInstanceReference != null
-                ? getRepository().getRunDirectory(currentInstanceReference.instanceId()).resolve("resources")
+                ? getRepository().require(currentInstanceReference.instanceId()).getRunDirectory().resolve("resources")
                 : null;
 
         Task.runAsync(Schedulers.io(), () -> {

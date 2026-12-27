@@ -92,10 +92,10 @@ public final class ModListPage extends ListPageBase<ModListPageSkin.ModInfoObjec
         this.repository = repository;
         this.instanceId = instanceId;
 
-        GameInstanceManifest resolved = repository.getResolvedPreservingPatchesVersion(instanceId);
-        this.gameVersion = repository.getGameVersion(resolved).orElse(null);
-        GameComponentAnalyzer analyzer = GameComponentAnalyzer.analyze(resolved, gameVersion);
-        modded.set(analyzer.hasModLoader());
+        var instance = repository.require(instanceId);
+        this.gameVersion = repository.getGameVersion(instanceId).orElse(null);
+        GameComponentAnalyzer analyzer = instance.getAnalyzer();
+        modded.set(!instance.getModLoaders().isEmpty());
         loadMods(repository.require(instanceId).getModManager());
     }
 
@@ -129,7 +129,7 @@ public final class ModListPage extends ListPageBase<ModListPageSkin.ModInfoObjec
     private void updateSupportedLoaders(ModManager modManager) {
         supportedLoaders.clear();
 
-        GameComponentAnalyzer analyzer = modManager.getGameComponentAnalyzer();
+        GameComponentAnalyzer analyzer = modManager.getComponentAnalyzer();
         if (analyzer == null) {
             Collections.addAll(supportedLoaders, ModLoaderType.values());
             return;
@@ -208,10 +208,7 @@ public final class ModListPage extends ListPageBase<ModListPageSkin.ModInfoObjec
 
     void removeSelected(ObservableList<ModListPageSkin.ModInfoObject> selectedItems) {
         try {
-            modManager.removeMods(selectedItems.stream()
-                    .filter(Objects::nonNull)
-                    .map(ModListPageSkin.ModInfoObject::getModInfo)
-                    .toArray(LocalModFile[]::new));
+            for (var item : selectedItems) if (item != null) item.getModInfo().delete();
             loadMods(modManager);
         } catch (IOException ignore) {
             // Fail to remove mods if the game is running or the mod is absent.
@@ -222,14 +219,20 @@ public final class ModListPage extends ListPageBase<ModListPageSkin.ModInfoObjec
         selectedItems.stream()
                 .filter(Objects::nonNull)
                 .map(ModListPageSkin.ModInfoObject::getModInfo)
-                .forEach(info -> info.setActive(true));
+                .forEach(info -> {
+                    try { info.setActive(true); }
+                    catch (IOException e) { LOG.warning("Cannot change mod state", e); }
+                });
     }
 
     void disableSelected(ObservableList<ModListPageSkin.ModInfoObject> selectedItems) {
         selectedItems.stream()
                 .filter(Objects::nonNull)
                 .map(ModListPageSkin.ModInfoObject::getModInfo)
-                .forEach(info -> info.setActive(false));
+                .forEach(info -> {
+                    try { info.setActive(false); }
+                    catch (IOException e) { LOG.warning("Cannot change mod state", e); }
+                });
     }
 
     public void openModFolder() {
@@ -241,16 +244,16 @@ public final class ModListPage extends ListPageBase<ModListPageSkin.ModInfoObjec
         Runnable action = () -> Controllers.taskDialog(Task
                         .composeAsync(() -> {
                             Optional<String> gameVersion = repository.getGameVersion(instanceId);
-                            return gameVersion.map(g -> new AddonCheckUpdatesTask<>(DownloadProviders.getDownloadProvider(), g, mods)).orElse(null);
+                            return gameVersion.map(g -> new AddonCheckUpdatesTask(DownloadProviders.getDownloadProvider(), g, mods)).orElse(null);
                         })
                         .whenComplete(Schedulers.javafx(), (result, exception) -> {
                             if (exception instanceof CancellationException) return;
                             if (exception != null || result == null) {
                                 Controllers.dialog(i18n("addon.check_update.failed_check"), i18n("message.failed"), MessageDialogPane.MessageType.ERROR);
-                            } else if (result.isEmpty()) {
+                            } else if (result.commonUpdates().isEmpty()) {
                                 Controllers.dialog(i18n("addon.check_update.empty"));
                             } else {
-                                Controllers.navigateForward(new AddonUpdatesPage<>(modManager, result));
+                                Controllers.navigateForward(new AddonUpdatesPage<>(modManager, result.commonUpdates()));
                             }
                         })
                         .withStagesHints("update.checking"),

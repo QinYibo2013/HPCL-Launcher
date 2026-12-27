@@ -235,7 +235,17 @@ final class DataPackListPageSkin extends SkinBase<DataPackListPage> {
 
         DataPackInfoObject(DataPack.Pack packInfo) {
             this.packInfo = packInfo;
-            this.activeProperty = packInfo.activeProperty();
+            this.activeProperty = new javafx.beans.property.SimpleBooleanProperty(packInfo.isActive());
+            packInfo.activeProperty().addListener((obs, old, value) -> activeProperty.set(value));
+            activeProperty.addListener((obs, old, value) -> {
+                if (value == packInfo.isActive()) return;
+                try {
+                    packInfo.setActive(value);
+                } catch (java.io.IOException e) {
+                    org.jackhuang.hmcl.util.logging.Logger.LOG.warning("Cannot change add-on state", e);
+                    activeProperty.set(packInfo.isActive());
+                }
+            });
         }
 
         String getTitle() {
