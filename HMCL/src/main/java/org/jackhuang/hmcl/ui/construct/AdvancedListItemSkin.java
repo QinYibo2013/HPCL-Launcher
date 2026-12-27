@@ -40,6 +40,14 @@ public class AdvancedListItemSkin extends SkinBase<AdvancedListItem> {
 
         TwoLineListItem item = new TwoLineListItem();
         root.setCenter(item);
+        if (skinnable.getStyleClass().contains("navigation-drawer-item")) {
+            // Place the wave over the selected row's opaque background.
+            container.setPosition(com.jfoenix.controls.JFXRippler.RipplerPos.FRONT);
+            org.jackhuang.hmcl.ui.pcl.PCLTheme.animateSelectionFill(root);
+            org.jackhuang.hmcl.ui.pcl.PCLTheme.animateInk(item);
+            if (skinnable.getLeftGraphic() != null)
+                org.jackhuang.hmcl.ui.pcl.PCLTheme.animateInk(skinnable.getLeftGraphic());
+        }
         item.setMouseTransparent(true);
         item.titleProperty().bind(skinnable.titleProperty());
         item.subtitleProperty().bind(skinnable.subtitleProperty());

@@ -51,6 +51,7 @@ import org.jackhuang.hmcl.ui.animation.AnimationUtils;
 import org.jackhuang.hmcl.ui.animation.PCLAnimations;
 import org.jackhuang.hmcl.ui.pcl.PCLDownloadTaskPage;
 import org.jackhuang.hmcl.ui.pcl.PCLHubPage;
+import org.jackhuang.hmcl.ui.pcl.PCLTheme;
 import org.jackhuang.hmcl.ui.pcl.PCLLaunchProgressPage;
 import org.jackhuang.hmcl.ui.pcl.PCLVersionSelectPage;
 import org.jackhuang.hmcl.ui.construct.*;
@@ -499,12 +500,32 @@ public final class Controllers {
         stage.initStyle(StageStyle.TRANSPARENT);
         stage.setScene(scene);
 
+        // Build the largest reusable form once while the home page is idle.
+        // Do not prepare a dummy Scene, scan games or start a download on hover.
+        stage.addEventHandler(javafx.stage.WindowEvent.WINDOW_SHOWN, event -> {
+            if (settingsPage != null) return;
+            new javafx.animation.AnimationTimer() {
+                private long first;
+                @Override public void handle(long now) {
+                    if (first == 0) first = now;
+                    if (settingsPage != null || !stage.isShowing() || decorator.getCurrentPage() != getRootPage()) {
+                        stop();
+                    } else if (now - first > 450_000_000L) {
+                        stop();
+                        getSettingsPage();
+                    }
+                }
+            }.start();
+        });
+
         if (AnimationUtils.playWindowAnimation()) {
             Node root = decorator.getDecorator();
-            javafx.animation.FadeTransition fade = new javafx.animation.FadeTransition(Duration.millis(120), root);
-            fade.setFromValue(0.65);
-            fade.setToValue(1);
-            fade.play();
+            root.setOpacity(0.58);
+            root.setTranslateY(10);
+            new Timeline(
+                    new KeyFrame(Duration.millis(155), new KeyValue(root.opacityProperty(), 1, PCLTheme.OUT_WEAK)),
+                    new KeyFrame(Duration.millis(230), new KeyValue(root.translateYProperty(), 0, PCLTheme.OUT_MIDDLE))
+            ).play();
         }
 
         if (!Architecture.SYSTEM_ARCH.isX86() && SettingsManager.userState().platformPromptVersionProperty().get() < 1) {

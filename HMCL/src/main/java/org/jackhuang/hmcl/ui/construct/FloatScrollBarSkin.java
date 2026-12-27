@@ -216,7 +216,7 @@ public class FloatScrollBarSkin implements Skin<ScrollBar> {
         this.hoverOrPressed = thumb.hoverProperty().or(thumb.pressedProperty());
         FXUtils.onChangeAndOperate(hoverOrPressed, newValue -> {
             if (thumbHoverAnimation != null) {
-                thumbHoverAnimation.stop();
+                thumbHoverAnimation.pause();
                 thumbHoverAnimation = null;
             }
 
@@ -236,6 +236,7 @@ public class FloatScrollBarSkin implements Skin<ScrollBar> {
                         new KeyFrame(Duration.ZERO, new KeyValue(thumb.opacityProperty(), currentOpacity)),
                         new KeyFrame(Motion.SHORT2, new KeyValue(thumb.opacityProperty(), targetOpacity))
                 );
+                thumbHoverAnimation.setOnFinished(e -> thumbHoverAnimation = null);
                 thumbHoverAnimation.play();
             } else {
                 thumb.setOpacity(targetOpacity);

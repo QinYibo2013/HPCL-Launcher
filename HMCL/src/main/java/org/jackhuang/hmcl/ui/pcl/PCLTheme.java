@@ -30,7 +30,6 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Label;
-import javafx.scene.text.Text;
 import javafx.scene.transform.Scale;
 import javafx.scene.layout.Background;
 import javafx.scene.layout.BackgroundFill;
@@ -331,6 +330,9 @@ public final class PCLTheme {
         button.setGraphic(graphic);
         button.setOnAction(e -> action.run());
         attachButtonHover(button);
+        org.jackhuang.hmcl.ui.animation.NavigationPress.install(button, button::fire);
+        animateInk(label);
+        animateInk(iconNode);
         return button;
     }
 
@@ -340,6 +342,8 @@ public final class PCLTheme {
     public static final class GlobalTopBar extends StackPane {
         private final List<JFXButton> items = new ArrayList<>();
         private int lastActive = -1;
+        private final Region travelingFill = new Region();
+        private Timeline travel;
         private final HBox navLayer;
         private final HBox innerBox;
         private final HBox logoBox;
@@ -352,6 +356,9 @@ public final class PCLTheme {
             setMaxWidth(Double.MAX_VALUE);
             setPickOnBounds(false);
             this.navLayer = navLayer;
+            travelingFill.setManaged(false);
+            travelingFill.setMouseTransparent(true);
+            travelingFill.setVisible(false);
             this.innerBox = innerBox;
             this.logoBox = logoBox;
             this.innerTitle = innerTitle;
@@ -374,8 +381,41 @@ public final class PCLTheme {
             action.run();
         }
 
+        // Paint behind the actual buttons. Never translate their hit boxes or labels.
+        private void moveHighlight(int index) {
+            boolean continuing = travel != null;
+            if (continuing) {
+                travel.pause();
+                travel = null;
+            }
+            travelingFill.setVisible(false);
+            if (lastActive < 0 || index < 0 || showingInner || !AnimationUtils.isAnimationEnabled()) return;
+            var source = items.get(lastActive);
+            var target = items.get(index);
+            if (source.getWidth() <= 0 || target.getWidth() <= 0) return;
+            if (!continuing) {
+                travelingFill.setBackground(source.getBackground());
+                travelingFill.setTranslateX(navLayer.getLayoutX() + source.getLayoutX());
+                travelingFill.setOpacity(0.52);
+            }
+            travelingFill.resizeRelocate(0, navLayer.getLayoutY() + target.getLayoutY(),
+                    target.getWidth(), target.getHeight());
+            travelingFill.setVisible(true);
+            travel = new Timeline(
+                    new KeyFrame(Duration.millis(85), new KeyValue(travelingFill.opacityProperty(), 0.34)),
+                    new KeyFrame(Duration.millis(180),
+                            new KeyValue(travelingFill.translateXProperty(), navLayer.getLayoutX() + target.getLayoutX(), OUT_MIDDLE),
+                            new KeyValue(travelingFill.opacityProperty(), 0, OUT_WEAK)));
+            travel.setOnFinished(e -> {
+                travelingFill.setVisible(false);
+                travel = null;
+            });
+            travel.play();
+        }
+
         public void setActive(int index) {
             if (index == lastActive) return;
+            moveHighlight(index);
             if (lastActive >= 0) setNavActive(items.get(lastActive), false);
             if (index >= 0) setNavActive(items.get(index), true);
             lastActive = index;
@@ -538,7 +578,7 @@ public final class PCLTheme {
             int index = i;
             bar.items.get(i).setOnAction(e -> bar.choose(index, actions.get(index)));
         }
-        bar.getChildren().setAll(titleTexture, base, navLayer);
+        bar.getChildren().setAll(titleTexture, base, bar.travelingFill, navLayer);
         bar.setActive(0);
         return bar;
     }
@@ -566,6 +606,7 @@ public final class PCLTheme {
         Label label = new Label(text);
         label.getStyleClass().add("hpcl-type-badge-text");
         badge.getChildren().add(label);
+        animateInk(badge);
 
         if (action != null) {
             badge.setCursor(javafx.scene.Cursor.HAND);
@@ -650,6 +691,7 @@ public final class PCLTheme {
     public static Label createCardTitle(String text) {
         Label label = new Label(text);
         label.getStyleClass().add(CARD_TITLE);
+        animateInk(label);
         return label;
     }
 
@@ -717,6 +759,7 @@ public final class PCLTheme {
     public static VBox createFlowCard(String title, Node... content) {
         VBox card = new VBox(4);
         card.getStyleClass().add(FLOW_CARD);
+        attachCardHover(card);
         card.setMaxWidth(Double.MAX_VALUE);
         VBox body = new VBox(2);
         body.getStyleClass().add("hpcl-flow-card-body");
@@ -799,9 +842,18 @@ public final class PCLTheme {
     }
 
     public static void playEntrance(List<? extends Node> nodes) {
+        int index = 0;
         for (Node node : nodes) {
-            if (node.getOpacity() == 1 && node.getScene() != null) node.setOpacity(0.78);
-            fade(node, 1, 165, null);
+            if (node.getScene() == null || !AnimationUtils.isAnimationEnabled()) continue;
+            int stagger = Math.min(index++, 5) * 14;
+            if (!node.opacityProperty().isBound() && !node.getProperties().containsKey("hpcl.fade")) {
+                if (node.getOpacity() == 1) node.setOpacity(0.48);
+                fade(node, 1, 120 + stagger, null);
+            }
+            if (!node.translateYProperty().isBound() && node.getTranslateY() == 0) {
+                node.setTranslateY(-10);
+                move(node, node.translateYProperty(), 0, 195 + stagger);
+            }
         }
     }
 
@@ -818,11 +870,8 @@ public final class PCLTheme {
             onFinished.run();
             return;
         }
+        if (card.getProperties().remove("hpcl.fade") instanceof Animation previous) previous.pause();
         Timeline out = new Timeline(
-                new KeyFrame(Duration.ZERO,
-                        new KeyValue(card.opacityProperty(), 1, IN_WEAK),
-                        new KeyValue(card.translateXProperty(), 0, IN_WEAK),
-                        new KeyValue(card.scaleYProperty(), 1, IN_WEAK)),
                 new KeyFrame(Duration.millis(200),
                         new KeyValue(card.opacityProperty(), 0, IN_WEAK),
                         new KeyValue(card.translateXProperty(), 18, IN_WEAK),
@@ -966,7 +1015,8 @@ public final class PCLTheme {
 
     // Only interpolate the existing CSS fill. Preserve radii, insets and the
     // style origin, so changing themes or clearing a pseudo-class still works.
-    private static void animateSelectionFill(Region item) {
+    public static void animateSelectionFill(Region item) {
+        if (item.getProperties().putIfAbsent("hpcl.fill.watch", true) != null) return;
         item.backgroundProperty().addListener(new javafx.beans.value.ChangeListener<Background>() {
             private boolean writing;
             private Animation motion;
@@ -1025,6 +1075,67 @@ public final class PCLTheme {
         });
     }
 
+    /// Fade CSS text and glyph colours at the same time as their selection background.
+    public static void animateInk(Node node) {
+        if (node instanceof Label label) watchInk(label, label.textFillProperty());
+        else if (node instanceof javafx.scene.shape.SVGPath icon) watchInk(icon, icon.fillProperty());
+        else if (node instanceof Parent group) group.getChildrenUnmodifiable().forEach(PCLTheme::animateInk);
+    }
+
+    private static void watchInk(Node node, javafx.beans.property.ObjectProperty<javafx.scene.paint.Paint> property) {
+        if (node.getProperties().putIfAbsent("hpcl.ink.watch", true) != null
+                || !(property instanceof javafx.css.StyleableProperty<?>)) return;
+        @SuppressWarnings("unchecked")
+        var style = (javafx.css.StyleableProperty<javafx.scene.paint.Paint>) property;
+        property.addListener(new javafx.beans.value.ChangeListener<javafx.scene.paint.Paint>() {
+            private Animation motion;
+            private boolean writing;
+
+            @Override public void changed(javafx.beans.value.ObservableValue<? extends javafx.scene.paint.Paint> obs,
+                                          javafx.scene.paint.Paint old, javafx.scene.paint.Paint current) {
+                if (writing || property.isBound()) return;
+                if (motion != null) {
+                    motion.pause();
+                    motion = null;
+                }
+                if (!(old instanceof Color from) || !(current instanceof Color to) || node.getScene() == null
+                        || node.getLayoutBounds().getWidth() <= 0 || !AnimationUtils.isAnimationEnabled()) return;
+                var origin = style.getStyleOrigin();
+                motion = new javafx.animation.Transition() {
+                    {
+                        setCycleDuration(Duration.millis(135));
+                        setInterpolator(Interpolator.EASE_BOTH);
+                    }
+
+                    @Override protected void interpolate(double fraction) {
+                        if (motion != this || property.isBound()) return;
+                        writing = true;
+                        try { style.applyStyle(origin, from.interpolate(to, fraction)); }
+                        finally { writing = false; }
+                    }
+                };
+                motion.setOnFinished(e -> motion = null);
+                writing = true;
+                try { style.applyStyle(origin, from); }
+                finally { writing = false; }
+                motion.play();
+            }
+        });
+    }
+
+    private static void pressScale(Node node, boolean pressed) {
+        if (node == null || !AnimationUtils.isAnimationEnabled() || node.getScene() == null
+                || node.scaleXProperty().isBound() || node.scaleYProperty().isBound()) return;
+        if (node.getProperties().remove("hpcl.press.motion") instanceof Animation old) old.pause();
+        double scale = pressed ? 0.975 : 1;
+        var feedback = new Timeline(new KeyFrame(Duration.millis(pressed ? 90 : 165),
+                new KeyValue(node.scaleXProperty(), scale, OUT_MIDDLE),
+                new KeyValue(node.scaleYProperty(), scale, OUT_MIDDLE)));
+        node.getProperties().put("hpcl.press.motion", feedback);
+        feedback.setOnFinished(e -> node.getProperties().remove("hpcl.press.motion", feedback));
+        feedback.play();
+    }
+
     public static void attachButtonHover(Node node) {
         if (node == null || node.getProperties().putIfAbsent("hpcl.press", true) != null) return;
         if (node instanceof Region item && (node.getStyleClass().contains(NAV_ITEM)
@@ -1038,28 +1149,35 @@ public final class PCLTheme {
                 fade(node, node.isPressed() ? 0.82 : node.isHover() ? 0.96 : 1, node.isPressed() ? 85 : 120, null);
         };
         node.hoverProperty().addListener(o -> update.run());
-        node.pressedProperty().addListener(o -> update.run());
+        node.pressedProperty().addListener(o -> {
+            update.run();
+            if (node instanceof JFXButton button && node.getStyleClass().contains(NAV_ITEM))
+                pressScale(button.getGraphic(), node.isPressed());
+            else if (!node.getStyleClass().contains("navigation-drawer-item")) pressScale(node, node.isPressed());
+        });
     }
 
-    /// Collects the same granularity of controls as PCL's `GetAllAnimControls`:
-    /// MyCard / MyHint / MyExtraTextButton / TextBlock / MyTextButton are
-    /// animated as single blocks; Panels are recursed into, but the children
-    /// *inside* a card are never animated separately.
+    /// Cards and hints move as a unit. Never walk individual glyphs or control skins.
     private static void collectAnimControls(Node node, List<Node> out, int depth, boolean skipSidebar) {
-        if (node == null || !node.isVisible() || out.size() >= 28 || depth > 9) return;
+        if (node == null || !node.isVisible() || out.size() >= 14 || depth > 7) return;
+        if (node instanceof javafx.scene.control.Control && !(node instanceof javafx.scene.control.ScrollPane)) return;
+        if (node instanceof org.jackhuang.hmcl.ui.animation.TransitionPane pane) {
+            collectAnimControls(pane.getCurrentNode(), out, depth + 1, skipSidebar);
+            return;
+        }
         // The 300px left pane has its own PCL `MyPageLeft` animation
         // (horizontal slide + 0.96 scale); never double-animate it.
-        if (skipSidebar && (hasStyle(node, "hpcl-sidebar")
+        if (skipSidebar && (hasStyle(node, "hpcl-sidebar") || hasStyle(node, "hpcl-hub-sidebar")
                 || hasStyle(node, "hpcl-page-left"))) return;
         boolean card = hasStyle(node, "hpcl-flow-card") || hasStyle(node, "hpcl-card")
                 || hasStyle(node, "hpcl-login-badge") || hasStyle(node, "hint")
                 || hasStyle(node, "hpcl-hint") || hasStyle(node, "notice-pane");
-        if (card || node instanceof Text) {
+        if (card) {
             out.add(node);
             return;
         }
-        if (node instanceof Label && depth <= 6) {
-            out.add(node);
+        if (node instanceof javafx.scene.control.ScrollPane scroll) {
+            collectAnimControls(scroll.getContent(), out, depth + 1, skipSidebar);
             return;
         }
         if (node instanceof Parent parent) {
@@ -1073,17 +1191,11 @@ public final class PCLTheme {
         return node.getStyleClass().contains(style);
     }
 
-    /// PCL `MyPageRight.TriggerEnterAnimation`, applied to *every* page rather
-    /// than only the launch page: -16px start, 100ms fade, 250/350ms slide and
-    /// OutBack settle, 25ms stagger per block. Invoked from `onNavigated`.
+    /// Stagger visible card groups only, without walking virtualized control skins.
     public static void playPageEnter(Node page) {
-        if (page == null) return;
+        if (page == null || !AnimationUtils.isAnimationEnabled()) return;
         List<Node> blocks = new ArrayList<>();
         collectAnimControls(page, blocks, 0, true);
-        if (blocks.isEmpty() && page instanceof Parent parent
-                && !parent.getChildrenUnmodifiable().isEmpty()) {
-            blocks.add(parent.getChildrenUnmodifiable().get(0));
-        }
         if (!blocks.isEmpty()) playEntrance(blocks);
     }
 
@@ -1097,9 +1209,21 @@ public final class PCLTheme {
     }
 
     public static void playSidebarEnter(Node sidebar) {
-        if (sidebar == null || sidebar.getScene() == null || !AnimationUtils.isAnimationEnabled()) return;
-        if (!sidebar.getProperties().containsKey("hpcl.fade")) sidebar.setOpacity(0.72);
-        fade(sidebar, 1, 165, null);
+        if (sidebar == null || !AnimationUtils.isAnimationEnabled()) return;
+        if (sidebar.getProperties().containsKey("hpcl.rail")) return;
+        sidebar.setTranslateX(-10);
+        sidebar.setOpacity(0.62);
+        sidebar.setScaleX(0.985);
+        sidebar.setScaleY(0.985);
+        Timeline rail = new Timeline(
+                new KeyFrame(Duration.millis(120), new KeyValue(sidebar.opacityProperty(), 1, OUT_WEAK)),
+                new KeyFrame(Duration.millis(210),
+                        new KeyValue(sidebar.translateXProperty(), 0, OUT_MIDDLE),
+                        new KeyValue(sidebar.scaleXProperty(), 1, OUT_MIDDLE),
+                        new KeyValue(sidebar.scaleYProperty(), 1, OUT_MIDDLE)));
+        sidebar.getProperties().put("hpcl.rail", rail);
+        rail.setOnFinished(e -> sidebar.getProperties().remove("hpcl.rail", rail));
+        rail.play();
     }
 
     public static void playDialogEnter(Node dialog) {
@@ -1202,6 +1326,7 @@ public final class PCLTheme {
     public static void playListItemChecked(Region bar, boolean checked) {
         if (bar == null) return;
         if (checked) bar.setVisible(true);
+        if (!bar.scaleYProperty().isBound()) move(bar, bar.scaleYProperty(), checked ? 1 : 0, 155);
         fade(bar, checked ? 1 : 0, 165, () -> bar.setVisible(checked));
     }
 
@@ -1377,11 +1502,8 @@ public final class PCLTheme {
                 removeSelf();
                 return;
             }
-            if (enter != null) enter.stop();
+            if (enter != null) enter.pause();
             exit = new Timeline(
-                    new KeyFrame(Duration.ZERO,
-                            new KeyValue(translateXProperty(), -20, IN_WEAK),
-                            new KeyValue(opacityProperty(), 1, OUT_WEAK)),
                     new KeyFrame(Duration.millis(150),
                             new KeyValue(opacityProperty(), 0, OUT_WEAK)),
                     new KeyFrame(Duration.millis(200),

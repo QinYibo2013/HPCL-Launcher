@@ -355,6 +355,9 @@ public final class PCLScrollViewer {
                     new KeyFrame(Duration.ZERO, new KeyValue(offset, realOffset)),
                     new KeyFrame(Duration.millis(EASE_MS),
                             new KeyValue(offset, to, PCLTheme.outFluent(6))));
+            animation.setOnFinished(e -> {
+                if (e.getSource() == animation) animation = null;
+            });
             animation.play();
         }
 

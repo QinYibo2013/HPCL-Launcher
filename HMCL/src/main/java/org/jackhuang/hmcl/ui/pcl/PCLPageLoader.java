@@ -46,13 +46,11 @@ public final class PCLPageLoader extends StackPane {
     private final PCLLoading loading;
     private Timeline current;
     private Runnable onRetry;
-    /// PCL `MyPageRight.LoaderWait` / `LoaderStayForce`: the loader only
-    /// appears if work takes more than 400 ms, and once shown it stays at
-    /// least 400 ms so fast loads do not flash a white card.
+    /// PCL `MyPageRight.LoaderWait`: the loader
+    /// appears only when work takes longer than 400 ms.
     private static final int LOADER_WAIT = 400;
-    private static final int LOADER_STAY = 400;
     private PauseTransition pendingShow;
-    private PauseTransition pendingHide;
+    private boolean hiding;
     private long shownAt = -1;
 
     public PCLPageLoader(String text, boolean showProgress) {
@@ -107,9 +105,9 @@ public final class PCLPageLoader extends StackPane {
     /// PCL `PageLoaderState` -> LoaderEnter: card fades in and slides down
     /// from -16px, pickaxe starts swinging.
     public void show() {
-        if (pendingHide != null) {
-            pendingHide.stop();
-            pendingHide = null;
+        if (hiding) {
+            doShow();
+            return;
         }
         if (shownAt >= 0 || pendingShow != null) return;
         if (!AnimationUtils.isAnimationEnabled()) {
@@ -132,16 +130,19 @@ public final class PCLPageLoader extends StackPane {
             pendingShow.stop();
             pendingShow = null;
         }
-        if (pendingHide != null) {
-            pendingHide.stop();
-            pendingHide = null;
+        if (hiding) {
+            doShow();
+            return;
         }
         if (shownAt >= 0) return;
         doShow();
     }
 
     private void doShow() {
-        if (current != null) current.stop();
+        if (current != null) current.pause();
+        boolean resume = hiding;
+        hiding = false;
+        setMouseTransparent(false);
         shownAt = System.currentTimeMillis();
         setManaged(true);
         setVisible(true);
@@ -151,71 +152,49 @@ public final class PCLPageLoader extends StackPane {
             card.setTranslateY(0);
             return;
         }
-        card.setTranslateY(-16);
+        if (!resume) {
+            card.setTranslateY(-16);
+            setOpacity(0);
+        }
         current = new Timeline(
-                new KeyFrame(Duration.ZERO,
-                        new KeyValue(opacityProperty(), 0, PCLTheme.OUT_WEAK),
-                        new KeyValue(card.translateYProperty(), -16, PCLTheme.OUT_MIDDLE)),
-                new KeyFrame(Duration.millis(100),
-                        new KeyValue(opacityProperty(), 1, PCLTheme.OUT_WEAK)),
-                new KeyFrame(Duration.millis(250),
-                        new KeyValue(card.translateYProperty(), -11, PCLTheme.OUT_MIDDLE)),
-                new KeyFrame(Duration.millis(350),
-                        new KeyValue(card.translateYProperty(), 0, PCLTheme.BACK_MIDDLE)));
+                new KeyFrame(Duration.millis(115), new KeyValue(opacityProperty(), 1, PCLTheme.OUT_WEAK)),
+                new KeyFrame(Duration.millis(265), new KeyValue(card.translateYProperty(), 0, PCLTheme.OUT_MIDDLE)));
+        current.setOnFinished(e -> current = null);
         current.play();
     }
 
-    /// PCL `TriggerExitAnimation`: 70ms fade, -6px slide, then the content
-    /// container enters. `onFinished` is where the owner reveals its content.
-    public void hide(Runnable onFinished) {
+    /// Reveal ready content on this pulse. The outgoing loader can never
+    /// delay a navigation or consume a click while fading away.
+    public void hide(Runnable ready) {
         if (pendingShow != null) {
-            // Content arrived before LoaderWait elapsed: never show the card.
             pendingShow.stop();
             pendingShow = null;
-            finish(onFinished);
-            return;
         }
-        if (pendingHide != null) {
-            pendingHide.stop();
-            pendingHide = null;
-        }
-        long elapsed = shownAt < 0 ? LOADER_STAY : System.currentTimeMillis() - shownAt;
-        if (elapsed < LOADER_STAY) {
-            pendingHide = new PauseTransition(Duration.millis(LOADER_STAY - elapsed));
-            pendingHide.setOnFinished(e -> {
-                pendingHide = null;
-                doHide(onFinished);
-            });
-            pendingHide.play();
+        if (current != null) current.pause();
+        hiding = true;
+        setMouseTransparent(true);
+        if (shownAt < 0 || !AnimationUtils.isAnimationEnabled()) {
+            finish();
         } else {
-            doHide(onFinished);
+            current = new Timeline(new KeyFrame(Duration.millis(110),
+                    new KeyValue(opacityProperty(), 0, PCLTheme.IN_WEAK),
+                    new KeyValue(card.translateYProperty(), -6, PCLTheme.IN_WEAK)));
+            current.setOnFinished(e -> {
+                if (e.getSource() == current && hiding) finish();
+            });
+            current.play();
         }
+        if (ready != null) ready.run();
     }
 
-    private void doHide(Runnable onFinished) {
-        if (current != null) current.stop();
-        if (!AnimationUtils.isAnimationEnabled()) {
-            finish(onFinished);
-            return;
-        }
-        current = new Timeline(
-                new KeyFrame(Duration.ZERO,
-                        new KeyValue(opacityProperty(), 1, PCLTheme.IN_WEAK),
-                        new KeyValue(card.translateYProperty(), 0, PCLTheme.IN_WEAK)),
-                new KeyFrame(Duration.millis(70),
-                        new KeyValue(opacityProperty(), 0, PCLTheme.IN_WEAK),
-                        new KeyValue(card.translateYProperty(), -6, PCLTheme.IN_WEAK)));
-        current.setOnFinished(e -> finish(onFinished));
-        current.play();
-    }
-
-    private void finish(Runnable onFinished) {
+    private void finish() {
+        current = null;
+        hiding = false;
         setVisible(false);
         setManaged(false);
         setOpacity(0);
         shownAt = -1;
         loading.stop();
-        if (onFinished != null) onFinished.run();
     }
 
     /// PCL `MyLoading` error state: keep the card and show a clickable cross.
@@ -227,7 +206,7 @@ public final class PCLPageLoader extends StackPane {
             pendingShow.stop();
             pendingShow = null;
         }
-        if (shownAt < 0) doShow();
+        if (shownAt < 0 || hiding) doShow();
         loading.setError(message);
     }
 

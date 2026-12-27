@@ -283,7 +283,10 @@ public class DecoratorSkin extends SkinBase<Decorator> {
                 if (s == null) return;
                 Node node = createNavBar(skinnable, s.leftPaneWidth(), s.backable(), skinnable.canCloseProperty().get(), skinnable.showCloseAsHomeProperty().get(), s.refreshable(), s.title(), s.titleNode());
                 if (s.animate()) {
-                    TransitionPane.AnimationProducer animation = org.jackhuang.hmcl.ui.animation.PCLAnimations.FORWARD;
+                    TransitionPane.AnimationProducer animation = switch (skinnable.getNavigationDirection()) {
+                        case PREVIOUS -> org.jackhuang.hmcl.ui.animation.PCLAnimations.BACKWARD;
+                        default -> org.jackhuang.hmcl.ui.animation.PCLAnimations.FORWARD;
+                    };
                     skinnable.setNavigationDirection(Navigation.NavigationDirection.START);
                     navBarPane.setContent(node, animation, Motion.SHORT4);
                 } else {

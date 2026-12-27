@@ -188,7 +188,7 @@ public final class PCLDownloadBall extends HBox {
     private void setShow(boolean value) {
         if (showing == value) return;
         showing = value;
-        if (showTimeline != null) showTimeline.stop();
+        if (showTimeline != null) showTimeline.pause();
 
         if (value) {
             // IsHitTestVisible = True: only the disc itself is clickable.
@@ -203,15 +203,8 @@ public final class PCLDownloadBall extends HBox {
                 ballLayer.setScaleY(1);
                 return;
             }
-            // 500ms OutFluent/Weak to 0.3 + 500ms OutBack/Weak by 0.7 with a
-            // 60ms delay; approximated as one OutBack scale from 0 -> 1.
-            ballLayer.setScaleX(0);
-            ballLayer.setScaleY(0);
+            // Reversing a hide continues from its current size and opacity.
             showTimeline = new Timeline(
-                    new KeyFrame(Duration.millis(60),
-                            new KeyValue(ballLayer.scaleXProperty(), 0, PCLTheme.OUT_WEAK),
-                            new KeyValue(ballLayer.scaleYProperty(), 0, PCLTheme.OUT_WEAK),
-                            new KeyValue(opacityProperty(), 0, PCLTheme.OUT_WEAK)),
                     new KeyFrame(Duration.millis(200),
                             new KeyValue(opacityProperty(), 1, PCLTheme.OUT_WEAK)),
                     new KeyFrame(Duration.millis(560),
@@ -271,28 +264,28 @@ public final class PCLDownloadBall extends HBox {
         ballLayer.setPickOnBounds(true);
         ballLayer.setOnMousePressed(e -> {
             if (e.getButton() != javafx.scene.input.MouseButton.PRIMARY) return;
-            if (pressTimeline != null) pressTimeline.stop();
+            if (pressTimeline != null) pressTimeline.pause();
             if (!AnimationUtils.isAnimationEnabled()) {
-                ballLayer.setScaleX(0.85);
-                ballLayer.setScaleY(0.85);
+                discPane.setScaleX(0.85);
+                discPane.setScaleY(0.85);
                 return;
             }
             pressTimeline = new Timeline(new KeyFrame(Duration.millis(800),
-                    new KeyValue(ballLayer.scaleXProperty(), 0.85, PCLTheme.OUT_STRONG),
-                    new KeyValue(ballLayer.scaleYProperty(), 0.85, PCLTheme.OUT_STRONG)));
+                    new KeyValue(discPane.scaleXProperty(), 0.85, PCLTheme.OUT_STRONG),
+                    new KeyValue(discPane.scaleYProperty(), 0.85, PCLTheme.OUT_STRONG)));
             pressTimeline.play();
         });
         ballLayer.setOnMouseReleased(e -> {
-            if (pressTimeline != null) pressTimeline.stop();
+            if (pressTimeline != null) pressTimeline.pause();
             if (!AnimationUtils.isAnimationEnabled()) {
-                ballLayer.setScaleX(1);
-                ballLayer.setScaleY(1);
+                discPane.setScaleX(1);
+                discPane.setScaleY(1);
                 return;
             }
             // MyExtraButton: 300ms AniEaseOutBack back to 1.
             pressTimeline = new Timeline(new KeyFrame(Duration.millis(300),
-                    new KeyValue(ballLayer.scaleXProperty(), 1, PCLTheme.BACK_WEAK),
-                    new KeyValue(ballLayer.scaleYProperty(), 1, PCLTheme.BACK_WEAK)));
+                    new KeyValue(discPane.scaleXProperty(), 1, PCLTheme.BACK_WEAK),
+                    new KeyValue(discPane.scaleYProperty(), 1, PCLTheme.BACK_WEAK)));
             pressTimeline.play();
         });
         ballLayer.setOnMouseClicked(e -> {
@@ -308,7 +301,7 @@ public final class PCLDownloadBall extends HBox {
             hoverMix.set(target);
             return;
         }
-        if (hoverTimeline != null) hoverTimeline.stop();
+        if (hoverTimeline != null) hoverTimeline.pause();
         hoverTimeline = new Timeline(new KeyFrame(Duration.millis(millis),
                 new KeyValue(hoverMix, target, javafx.animation.Interpolator.LINEAR)));
         hoverTimeline.play();

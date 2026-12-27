@@ -514,11 +514,13 @@ public class TabHeader extends Control implements TabControl, PageAware {
 
                 FXUtils.onChangeAndOperate(tab.selectedProperty(), selected -> inner.pseudoClassStateChanged(SELECTED_PSEUDOCLASS_STATE, selected));
 
-                FXUtils.onClicked(this, () -> {
+                Runnable select = () -> {
                     TabHeader header = getSkinnable();
                     if (header.contentPane == null) header.getSelectionModel().select(tab);
                     else header.select(tab);
-                });
+                };
+                org.jackhuang.hmcl.ui.animation.NavigationPress.install(this, select);
+                FXUtils.onClicked(this, select);
             }
         }
     }

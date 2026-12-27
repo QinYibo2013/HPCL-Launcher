@@ -165,7 +165,15 @@ public final class PCLHubPage extends BorderPane implements DecoratorPage {
         Label text = new Label(section.title);
         text.getStyleClass().add("hpcl-hub-nav-text");
         item.getChildren().setAll(icon, text);
+        PCLTheme.animateInk(item);
+        var wave = new com.jfoenix.controls.JFXRippler(new StackPane());
+        wave.setManaged(false);
+        wave.setMouseTransparent(true);
+        item.layoutBoundsProperty().addListener((o, old, bounds) ->
+                wave.resizeRelocate(0, 0, bounds.getWidth(), bounds.getHeight()));
+        item.getChildren().add(0, wave);
         item.setOnMouseClicked(e -> select(section));
+        org.jackhuang.hmcl.ui.animation.NavigationPress.install(item, () -> select(section));
         PCLTheme.attachPCLButtonPress(item);
         return item;
     }

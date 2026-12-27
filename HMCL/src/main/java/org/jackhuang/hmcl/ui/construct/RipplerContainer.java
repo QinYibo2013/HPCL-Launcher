@@ -34,7 +34,6 @@ import javafx.scene.paint.Paint;
 import javafx.scene.shape.Rectangle;
 import org.jackhuang.hmcl.theme.Themes;
 import org.jackhuang.hmcl.ui.animation.AnimationUtils;
-import org.jackhuang.hmcl.ui.animation.Motion;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -64,6 +63,7 @@ public class RipplerContainer extends StackPane {
     };
 
     private Transition coverAnimation;
+    private double cover;
 
     public RipplerContainer(Node container) {
         this.container = container;
@@ -94,37 +94,20 @@ public class RipplerContainer extends StackPane {
         EventHandler<MouseEvent> mouseEventHandler;
         if (AnimationUtils.isAnimationEnabled()) {
             mouseEventHandler = event -> {
-                if (coverAnimation != null) {
-                    coverAnimation.stop();
-                    coverAnimation = null;
-                }
-
-                if (event.getEventType() == MouseEvent.MOUSE_ENTERED) {
-                    coverAnimation = new Transition() {
-                        {
-                            setCycleDuration(Motion.SHORT4);
-                            setInterpolator(Motion.EASE_IN);
-                        }
-
-                        @Override
-                        protected void interpolate(double frac) {
-                            interpolateBackground(frac);
-                        }
-                    };
-                } else {
-                    coverAnimation = new Transition() {
-                        {
-                            setCycleDuration(Motion.SHORT4);
-                            setInterpolator(Motion.EASE_OUT);
-                        }
-
-                        @Override
-                        protected void interpolate(double frac) {
-                            interpolateBackground(1 - frac);
-                        }
-                    };
-                }
-
+                if (coverAnimation != null) coverAnimation.pause();
+                final double from = cover;
+                final double to = event.getEventType() == MouseEvent.MOUSE_ENTERED ? 1 : 0;
+                coverAnimation = new Transition() {
+                    {
+                        setCycleDuration(javafx.util.Duration.millis(to == 1 ? 120 : 155));
+                        setInterpolator(javafx.animation.Interpolator.EASE_OUT);
+                    }
+                    @Override protected void interpolate(double frac) {
+                        cover = from + (to - from) * frac;
+                        interpolateBackground(cover);
+                    }
+                };
+                coverAnimation.setOnFinished(e -> coverAnimation = null);
                 coverAnimation.play();
             };
         } else {

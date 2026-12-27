@@ -55,7 +55,7 @@ public class TransitionPane extends StackPane {
         }
     }
 
-    private void switchPage(Node next, long request) {
+    private void switchPage(Node next, long request, AnimationProducer transition) {
         Node front = currentNode;
         Node back = outgoing;
         if (activeAnimation != null) {
@@ -80,10 +80,16 @@ public class TransitionPane extends StackPane {
         if (reverse) {
             next.toFront();
         } else {
-            PCLAnimations.FORWARD.init(this, front, next);
+            transition.init(this, front, next);
             getChildren().add(next);
+            if (next instanceof org.jackhuang.hmcl.ui.decorator.DecoratorAnimatedPage page) {
+                org.jackhuang.hmcl.ui.pcl.PCLTheme.playSidebarEnter(page.getLeft());
+                org.jackhuang.hmcl.ui.pcl.PCLTheme.playPageEnter(page.getCenter());
+            } else if (next instanceof javafx.scene.layout.Pane || next instanceof javafx.scene.control.ScrollPane) {
+                org.jackhuang.hmcl.ui.pcl.PCLTheme.playPageEnter(next);
+            }
         }
-        Animation motion = PCLAnimations.FORWARD.animate(this, front, next,
+        Animation motion = transition.animate(this, front, next,
                 PCLAnimations.DURATION, PCLAnimations.EASE);
         activeAnimation = motion;
         motion.setOnFinished(e -> {
@@ -112,12 +118,13 @@ public class TransitionPane extends StackPane {
 
     public void setContent(Node newView, AnimationProducer transition,
                            Duration duration, Interpolator interpolator) {
-        if (newView == currentNode && transition == PCLAnimations.FORWARD) return;
+        boolean pageMotion = transition == PCLAnimations.FORWARD || transition == PCLAnimations.BACKWARD;
+        if (newView == currentNode && pageMotion) return;
         long request = ++navigation;
-        if (transition == PCLAnimations.FORWARD && currentNode != null && getWidth() > 0 && getHeight() > 0
+        if (pageMotion && currentNode != null && getWidth() > 0 && getHeight() > 0
                 && AnimationUtils.isAnimationEnabled() && (activeAnimation == null || outgoing != null)
                 && !isMouseTransparent() && getChildren().contains(currentNode)) {
-            switchPage(newView, request);
+            switchPage(newView, request, transition);
             return;
         }
         if (activeAnimation != null) {
@@ -141,10 +148,10 @@ public class TransitionPane extends StackPane {
             return;
         }
 
-        if (transition == PCLAnimations.FORWARD) {
+        if (pageMotion) {
             getChildren().setAll(previousNode);
             currentNode = previousNode;
-            switchPage(newView, request);
+            switchPage(newView, request, transition);
             return;
         }
 

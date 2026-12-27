@@ -29,38 +29,39 @@ import org.jackhuang.hmcl.ui.animation.TransitionPane.AnimationProducer;
 import org.jackhuang.hmcl.ui.pcl.PCLTheme;
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Cross-fade in place. Both pages start on the same pulse, with only the new
-/// page accepting input. TransitionPane owns interruption and cleanup.
+/// PCL starts the two panels separately. Only the new page is interactive
+/// from the first pulse. Back mirrors forward without waiting for a separate exit phase.
 @NotNullByDefault
 public final class PCLAnimations {
-    public static final Duration DURATION = Duration.millis(185);
+    public static final Duration DURATION = Duration.millis(205);
     public static final Interpolator EASE = PCLTheme.OUT_MIDDLE;
-    public static final AnimationProducer FORWARD = new AnimationProducer() {
+    public static final AnimationProducer FORWARD = new PageMotion(1);
+    public static final AnimationProducer BACKWARD = new PageMotion(-1);
+    public static final AnimationProducer FADE_SCALE = FORWARD;
+
+    private record PageMotion(int direction) implements AnimationProducer {
         @Override
         public void init(TransitionPane container, Node previousNode, Node nextNode) {
-            AnimationUtils.reset(nextNode, true);
-            nextNode.setOpacity(0);
-            nextNode.setTranslateY(5);
+            AnimationUtils.reset(nextNode, false);
+            nextNode.setTranslateY(direction * 9);
         }
 
         @Override
-        public Animation animate(Pane container, Node previousNode, Node nextNode,
-                                 Duration duration, Interpolator interpolator) {
+        public Animation animate(Pane container, Node previous, Node next, Duration duration, Interpolator interpolator) {
+            // Don't yank a partially visible, interrupted page across its resting position.
+            double exit = previous.getTranslateY() == 0 ? -6 * direction : previous.getTranslateY();
             return new Timeline(
-                    new KeyFrame(Duration.millis(145),
-                            new KeyValue(previousNode.opacityProperty(), 0, Interpolator.EASE_BOTH)),
-                    new KeyFrame(DURATION,
-                            new KeyValue(nextNode.opacityProperty(), 1, EASE),
-                            new KeyValue(nextNode.translateYProperty(), 0, EASE)));
+                    new KeyFrame(Duration.millis(140),
+                            new KeyValue(previous.opacityProperty(), 0, Interpolator.EASE_BOTH),
+                            new KeyValue(previous.translateYProperty(), exit, Interpolator.EASE_OUT)),
+                    new KeyFrame(Duration.millis(155), new KeyValue(next.opacityProperty(), 1, PCLTheme.OUT_WEAK)),
+                    new KeyFrame(duration, new KeyValue(next.translateYProperty(), 0, interpolator)));
         }
 
-        @Override
-        public AnimationProducer opposite() {
-            return this;
+        @Override public AnimationProducer opposite() {
+            return direction > 0 ? BACKWARD : FORWARD;
         }
-    };
-    public static final AnimationProducer BACKWARD = FORWARD;
-    public static final AnimationProducer FADE_SCALE = FORWARD;
+    }
 
     private PCLAnimations() {
     }

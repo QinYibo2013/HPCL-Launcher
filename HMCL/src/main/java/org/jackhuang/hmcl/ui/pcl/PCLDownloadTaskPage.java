@@ -265,6 +265,8 @@ public final class PCLDownloadTaskPage extends BorderPane implements DecoratorPa
         private final Map<PCLDownloadCenter.SubTask, Node> rowNodes = new HashMap<>();
         private final Text percent = new Text();
         private final Rectangle fill = new Rectangle(0, 4);
+        private final javafx.beans.property.DoubleProperty displayed = new javafx.beans.property.SimpleDoubleProperty();
+        private final javafx.animation.Timeline progressMotion = new javafx.animation.Timeline();
         private final StackPane track = new StackPane();
         private final Label errorLabel = new Label();
 
@@ -318,10 +320,22 @@ public final class PCLDownloadTaskPage extends BorderPane implements DecoratorPa
             // A thin progress strip (HPCL affordance) under the heading. PCL
             // itself shows the aggregate on the ball and the left sidebar.
             fill.getStyleClass().add("hpcl-task-card-fill");
-            fill.widthProperty().bind(track.widthProperty()
-                    .multiply(Bindings.createDoubleBinding(
-                            () -> Math.max(0, Math.min(1, task.getProgress())),
-                            task.progressProperty())));
+            fill.widthProperty().bind(track.widthProperty().multiply(displayed));
+            displayed.set(Math.max(0, Math.min(1, task.getProgress())));
+            task.progressProperty().addListener((o, old, value) -> {
+                double to = Math.max(0, Math.min(1, value.doubleValue()));
+                double from = displayed.get();
+                progressMotion.stop();
+                displayed.set(from);
+                if (getScene() == null || !org.jackhuang.hmcl.ui.animation.AnimationUtils.isAnimationEnabled()
+                        || to <= from || to == 1) {
+                    displayed.set(to);
+                    return;
+                }
+                progressMotion.getKeyFrames().setAll(new javafx.animation.KeyFrame(javafx.util.Duration.millis(170),
+                        new javafx.animation.KeyValue(displayed, to, PCLTheme.OUT_WEAK)));
+                progressMotion.play();
+            });
             track.getStyleClass().add("hpcl-task-card-track");
             track.getChildren().setAll(fill);
             track.setAlignment(Pos.CENTER_LEFT);
@@ -398,6 +412,7 @@ public final class PCLDownloadTaskPage extends BorderPane implements DecoratorPa
         private static final int MAX_ROWS = 10;
 
         private void applyStatus(PCLDownloadCenter.Status status) {
+            if (getScene() != null && percent.isVisible()) PCLTheme.playEntrance(percent);
             getStyleClass().removeAll("hpcl-task-card-failed", "hpcl-task-card-done");
             if (status == PCLDownloadCenter.Status.FAILED)
                 getStyleClass().add("hpcl-task-card-failed");
@@ -415,6 +430,7 @@ public final class PCLDownloadTaskPage extends BorderPane implements DecoratorPa
             errorLabel.setText("下载失败（点击复制）：" + text);
             errorLabel.setVisible(true);
             errorLabel.setManaged(true);
+            PCLTheme.playEntrance(errorLabel);
         }
     }
 

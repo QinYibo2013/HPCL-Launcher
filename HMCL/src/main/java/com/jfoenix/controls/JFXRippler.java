@@ -284,17 +284,14 @@ public class JFXRippler extends StackPane {
      * @return a runnable to release the ripple when needed
      */
     public Runnable createManualRipple() {
-        if (!isRipplerDisabled()) {
-            rippler.setGeneratorCenterX(control.getLayoutBounds().getWidth() / 2);
-            rippler.setGeneratorCenterY(control.getLayoutBounds().getHeight() / 2);
-            rippler.createRipple();
-            return () -> {
-                // create fade out transition for the ripple
-                releaseRipple();
-            };
-        }
-        return () -> {
-        };
+        return createManualRipple(control.getLayoutBounds().getWidth() / 2, control.getLayoutBounds().getHeight() / 2);
+    }
+
+    /** Coordinates are relative to this rippler. No action is tied to the animation. */
+    public Runnable createManualRipple(double x, double y) {
+        if (isRipplerDisabled()) return () -> {};
+        createRipple(x, y);
+        return this::releaseRipple;
     }
 
     /// show/hide the ripple overlay
@@ -375,11 +372,17 @@ public class JFXRippler extends StackPane {
 
                 // create the ripple effect
                 final Ripple ripple = new Ripple(generatorCenterX, generatorCenterY);
+                // Keep the overlay, the newest fading wave and the current press.
+                if (getChildren().size() >= 3 && getChildren().get(1) instanceof Ripple old) {
+                    if (old.outAnimation != null) old.outAnimation.stop();
+                    getChildren().remove(old);
+                }
+                ripple.getStyleClass().add("jfx-ripple-wave");
                 getChildren().add(ripple);
                 ripplesQueue.add(ripple);
 
                 // animate the ripple
-                overlayRect.outAnimation.stop();
+                overlayRect.outAnimation.pause();
                 overlayRect.inAnimation.play();
                 ripple.inAnimation.play();
             }
@@ -388,7 +391,8 @@ public class JFXRippler extends StackPane {
         private void releaseRipple() {
             Ripple ripple = ripplesQueue.poll();
             if (ripple != null) {
-                ripple.inAnimation.stop();
+                // Keep the current radius on release rather than rewinding the spread.
+                ripple.inAnimation.pause();
                 ripple.outAnimation = new Timeline(
                         new KeyFrame(Duration.millis(Math.min(800, (0.9 * 500) / ripple.getScaleX()))
                                 , ripple.outKeyValues));
@@ -396,7 +400,7 @@ public class JFXRippler extends StackPane {
                 ripple.outAnimation.play();
                 if (generating.getAndSet(false)) {
                     if (overlayRect != null) {
-                        overlayRect.inAnimation.stop();
+                        overlayRect.inAnimation.pause();
                         if (!forceOverlay) {
                             overlayRect.outAnimation.play();
                         }
@@ -540,6 +544,7 @@ public class JFXRippler extends StackPane {
         public void clear() {
             getChildren().clear();
             rippler.overlayRect = null;
+            ripplesQueue.clear();
             generating.set(false);
         }
     }

@@ -90,6 +90,7 @@ public class AdvancedListBox extends ScrollPane {
         AdvancedListItem item = createNavigationDrawerItem(title, leftGraphic);
         item.activeProperty().bind(tabHeader.getSelectionModel().selectedItemProperty().isEqualTo(tab));
         item.setOnAction(e -> tabHeader.select(tab));
+        org.jackhuang.hmcl.ui.animation.NavigationPress.install(item, () -> item.fireEvent(new javafx.event.ActionEvent()));
         return add(item);
     }
 
@@ -98,6 +99,7 @@ public class AdvancedListBox extends ScrollPane {
         AdvancedListItem item = createNavigationDrawerItem(title, null);
         item.activeProperty().bind(tabHeader.getSelectionModel().selectedItemProperty().isEqualTo(tab));
         item.setOnAction(e -> tabHeader.select(tab));
+        org.jackhuang.hmcl.ui.animation.NavigationPress.install(item, () -> item.fireEvent(new javafx.event.ActionEvent()));
 
         var leftGraphic = new SVGContainer(item.isActive() ? selectedGraphic : unselectedGraphic, AdvancedListItem.LEFT_ICON_SIZE);
         leftGraphic.setMouseTransparent(true);

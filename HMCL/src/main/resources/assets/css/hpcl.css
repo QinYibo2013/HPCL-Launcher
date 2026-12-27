@@ -1179,6 +1179,9 @@ code, .monospace { -fx-font-family: "Monospaced"; }
     -fx-background-radius: 4;
 }
 .advanced-list-box .advanced-list-item > .rippler-container > .container {
+    /* Reserve the selection stripe even at rest so the text never changes column. */
+    -fx-border-color: transparent;
+    -fx-border-width: 0 0 0 3;
     -fx-background-radius: 4;
 }
 .advanced-list-box .advanced-list-item:hover > .rippler-container > .container {
@@ -1552,6 +1555,8 @@ code, .monospace { -fx-font-family: "Monospaced"; }
     -fx-max-width: 200;
 }
 .hpcl-hub-nav-item {
+    -fx-border-color: transparent;
+    -fx-border-width: 0 0 0 3;
     -fx-background-color: transparent;
     -fx-background-radius: 5;
     -fx-padding: 0 10 0 10;

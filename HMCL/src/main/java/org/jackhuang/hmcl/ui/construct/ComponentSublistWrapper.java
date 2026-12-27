@@ -33,7 +33,6 @@ import javafx.util.Duration;
 import org.jackhuang.hmcl.ui.FXUtils;
 import org.jackhuang.hmcl.ui.SVG;
 import org.jackhuang.hmcl.ui.animation.AnimationUtils;
-import org.jackhuang.hmcl.ui.animation.Motion;
 import org.jackhuang.hmcl.util.StringUtils;
 
 import java.util.IdentityHashMap;
@@ -48,6 +47,7 @@ final class ComponentSublistWrapper extends VBox implements NoPaddingComponent {
     private Animation expandAnimation;
     private boolean expanded = false;
     private boolean heightTransitionPending = false;
+    private boolean measureQueued;
 
     ComponentSublistWrapper(ComponentSublist sublist) {
         this.getStyleClass().add("options-sublist-wrapper");
@@ -64,8 +64,10 @@ final class ComponentSublistWrapper extends VBox implements NoPaddingComponent {
         header.trailingTextProperty().bind(sublist.descriptionProperty());
         header.setTrailingIcon(expandIcon);
         header.setOnAction(event -> {
-            if (expandAnimation != null && expandAnimation.getStatus() == Animation.Status.RUNNING) {
-                expandAnimation.stop();
+            if (expandAnimation != null) {
+                expandAnimation.pause();
+                expandAnimation.setOnFinished(null);
+                expandAnimation = null;
             }
 
             boolean expanded = !this.expanded;
@@ -101,48 +103,34 @@ final class ComponentSublistWrapper extends VBox implements NoPaddingComponent {
 
                     this.applyCss();
                 }
-
-                this.layout();
             }
 
-            Platform.runLater(() -> {
-                double targetRotate = expanded ? -180 : 0;
-                if (!expanded && container != null) {
-                    double currentHeight = container.getHeight() > 0 ? container.getHeight() : computeContentHeight(sublist);
-                    setContentHeight(currentHeight);
-                }
+            // Use the currently presented height and angle. No queued "start"
+            // callback may reopen a section that has already been closed.
+            double targetRotate = expanded ? -180 : 0;
+            double height = expanded ? computeContentHeight(sublist) : 0;
+            double distance = Math.abs(expandIcon.getRotate() - targetRotate) / 180;
+            if (!AnimationUtils.isAnimationEnabled() || distance < 0.001) {
+                setContentHeight(height);
+                expandIcon.setRotate(targetRotate);
+                heightTransitionPending = false;
+                return;
+            }
 
-                if (AnimationUtils.isAnimationEnabled()) {
-                    double currentRotate = expandIcon.getRotate();
-                    Duration duration = Motion.LONG2.multiply(Math.abs(currentRotate - targetRotate) / 180.0);
-                    Interpolator interpolator = Motion.EASE_IN_OUT_CUBIC_EMPHASIZED;
-                    double targetHeight = expanded ? computeContentHeight(sublist) : 0;
-
-                    expandAnimation = new Timeline(
-                            new KeyFrame(duration,
-                                    new KeyValue(container.minHeightProperty(), targetHeight, interpolator),
-                                    new KeyValue(container.prefHeightProperty(), targetHeight, interpolator),
-                                    new KeyValue(container.maxHeightProperty(), targetHeight, interpolator),
-                                    new KeyValue(expandIcon.rotateProperty(), targetRotate, interpolator))
-                    );
-                    expandAnimation.setOnFinished(e -> {
-                        heightTransitionPending = false;
-                        if (this.expanded) {
-                            setContentHeight(computeContentHeight(sublist));
-                        }
-                    });
-
-                    expandAnimation.play();
-                } else {
-                    if (expanded) {
-                        setContentHeight(computeContentHeight(sublist));
-                    } else {
-                        setContentHeight(0);
-                    }
-                    expandIcon.setRotate(targetRotate);
-                    heightTransitionPending = false;
-                }
+            var duration = Duration.millis(230 * Math.sqrt(distance));
+            var ease = Interpolator.EASE_BOTH;
+            expandAnimation = new Timeline(new KeyFrame(duration,
+                    new KeyValue(container.minHeightProperty(), height, ease),
+                    new KeyValue(container.prefHeightProperty(), height, ease),
+                    new KeyValue(container.maxHeightProperty(), height, ease),
+                    new KeyValue(expandIcon.rotateProperty(), targetRotate, ease)));
+            expandAnimation.setOnFinished(e -> {
+                if (e.getSource() != expandAnimation) return;
+                expandAnimation = null;
+                heightTransitionPending = false;
+                if (this.expanded) updateExpandedContentHeight(sublist);
             });
+            expandAnimation.play();
         });
 
         FXUtils.onChangeAndOperate(sublist.largeTitleProperty(), header::setLargeTitle);
@@ -226,7 +214,10 @@ final class ComponentSublistWrapper extends VBox implements NoPaddingComponent {
             return;
         }
 
+        if (measureQueued) return;
+        measureQueued = true;
         Platform.runLater(() -> {
+            measureQueued = false;
             if (!expanded || container == null || heightTransitionPending) {
                 return;
             }

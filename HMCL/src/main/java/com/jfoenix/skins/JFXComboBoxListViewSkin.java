@@ -40,7 +40,8 @@ public class JFXComboBoxListViewSkin<T> extends ComboBoxListViewSkin<T> {
     private final Text promptText = new Text();
     private final double initScale = 0.05;
     private final Scale scale;
-    private final Timeline linesAnimation;
+    private final Timeline linesAnimation = new Timeline();
+    private final Timeline arrowMotion = new Timeline();
     private ParallelTransition transition;
     private CachedTransition promptTextUpTransition;
     private CachedTransition promptTextDownTransition;
@@ -52,7 +53,20 @@ public class JFXComboBoxListViewSkin<T> extends ComboBoxListViewSkin<T> {
     public JFXComboBoxListViewSkin(JFXComboBox<T> comboBox) {
         super(comboBox);
         this.scale = new Scale(this.initScale, 1.0F);
-        this.linesAnimation = new Timeline(new KeyFrame(Duration.ZERO, new KeyValue(this.scale.xProperty(), this.initScale, Interpolator.EASE_BOTH), new KeyValue(this.focusedLine.opacityProperty(), 0, Interpolator.EASE_BOTH)), new KeyFrame(Duration.millis(1.0F), new KeyValue(this.focusedLine.opacityProperty(), 1, Interpolator.EASE_BOTH)), new KeyFrame(Duration.millis(160.0F), new KeyValue(this.scale.xProperty(), 1, Interpolator.EASE_BOTH)));
+        comboBox.showingProperty().addListener((o, old, showing) -> {
+            Node arrow = getArrowButton();
+            double start = arrow.getRotate();
+            arrowMotion.stop();
+            arrow.setRotate(start);
+            double target = showing ? 180 : 0;
+            if (!org.jackhuang.hmcl.ui.animation.AnimationUtils.isAnimationEnabled()) {
+                arrow.setRotate(target);
+                return;
+            }
+            arrowMotion.getKeyFrames().setAll(new KeyFrame(Duration.millis(showing ? 165 : 135),
+                    new KeyValue(arrow.rotateProperty(), target, Interpolator.EASE_BOTH)));
+            arrowMotion.play();
+        });
         this.promptTextScale = new Scale(1.0F, 1.0F, 0.0F, 0.0F);
         this.promptTextFill = new SimpleObjectProperty(Color.valueOf("#B2B2B2"));
         this.usePromptText = Bindings.createBooleanBinding(this::usePromptText, ((JFXComboBox) this.getSkinnable()).valueProperty(), this.getSkinnable().promptTextProperty());
@@ -236,7 +250,27 @@ public class JFXComboBoxListViewSkin<T> extends ComboBoxListViewSkin<T> {
         });
     }
 
+    private void animateFocusLine(boolean focused) {
+        double length = scale.getX();
+        double opacity = focusedLine.getOpacity();
+        linesAnimation.stop();
+        scale.setX(length);
+        focusedLine.setOpacity(opacity);
+        double target = focused ? 1 : initScale;
+        if (!org.jackhuang.hmcl.ui.animation.AnimationUtils.isAnimationEnabled()) {
+            scale.setX(target);
+            focusedLine.setOpacity(focused ? 1 : 0);
+            return;
+        }
+        linesAnimation.getKeyFrames().setAll(new KeyFrame(Duration.millis(focused ? 160 : 120),
+                new KeyValue(scale.xProperty(), target, Interpolator.EASE_BOTH),
+                new KeyValue(focusedLine.opacityProperty(), focused ? 1.0 : 0.0, Interpolator.EASE_OUT)));
+        linesAnimation.play();
+    }
+
     private void focus() {
+        animateFocusLine(true);
+        if (!((JFXComboBox) this.getSkinnable()).isLabelFloat()) return;
         if (this.transition == null) {
             this.createFocusTransition();
         }
@@ -280,7 +314,7 @@ public class JFXComboBoxListViewSkin<T> extends ComboBoxListViewSkin<T> {
             this.transition.getChildren().add(this.promptTextColorTransition);
         }
 
-        this.transition.getChildren().add(this.linesAnimation);
+
     }
 
     private void unFocus() {
@@ -288,8 +322,7 @@ public class JFXComboBoxListViewSkin<T> extends ComboBoxListViewSkin<T> {
             this.transition.stop();
         }
 
-        this.scale.setX(this.initScale);
-        this.focusedLine.setOpacity(0.0F);
+        animateFocusLine(false);
         if (((JFXComboBox) this.getSkinnable()).isLabelFloat() && this.oldPromptTextFill != null) {
             this.promptTextFill.set(this.oldPromptTextFill);
             if (this.usePromptText()) {

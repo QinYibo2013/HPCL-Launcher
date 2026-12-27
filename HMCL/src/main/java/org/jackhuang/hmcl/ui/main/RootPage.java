@@ -236,6 +236,7 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
                     loginButton.setText(i18n("hpcl.account.switch"));
                     TexturesLoader.bindAvatar(avatarCanvas, account);
                 }
+                if (avatar.getScene() != null) PCLTheme.playEntrance(avatar, accountName, accountType);
             });
 
             VBox accountBox = new VBox(9, avatar, accountName, accountType, loginButton);
@@ -292,11 +293,8 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
             setLeft(sidebarStack);
             setCenter(getSkinnable().getMainPage());
 
-            // PCL `MyPageLeft.TriggerShowAnimation`: the whole left pane
-            // scales from 0.96 and its cards slide in horizontally from -25px
-            // with a decreasing stagger. The right pane is handled globally by
-            // DecoratorController.onNavigated (MyPageRight.TriggerEnterAnimation).
-            javafx.application.Platform.runLater(() -> PCLTheme.playSidebarEnter(sidebar));
+            // The shared page transition owns later sidebar entrances.
+            PCLTheme.playSidebarEnter(getSkinnable().getLeft());
 
             // Opt-in headless verification hook (disabled by default): opens
             // the PCL home-page account switcher so it can be captured in a
