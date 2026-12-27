@@ -20,6 +20,10 @@ package org.jackhuang.hmcl.setting;
 import com.google.gson.JsonParseException;
 import com.google.gson.annotations.JsonAdapter;
 import com.google.gson.annotations.SerializedName;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.property.SimpleStringProperty;
+import javafx.beans.property.StringProperty;
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleIntegerProperty;
@@ -110,6 +114,20 @@ public final class UserState extends ObservableSetting implements JsonSchemaSett
     @Override
     public void setBackupOnNextSave(boolean backupOnNextSave) {
         this.backupOnNextSave = backupOnNextSave;
+    }
+
+    @SerializedName("exportLanguage")
+    private final StringProperty exportLanguage = new SimpleStringProperty("zh_cn");
+
+    @SerializedName("exportSetLanguage")
+    private final BooleanProperty exportSetLanguage = new SimpleBooleanProperty(true);
+
+    public StringProperty exportLanguageProperty() {
+        return exportLanguage;
+    }
+
+    public BooleanProperty exportSetLanguageProperty() {
+        return exportSetLanguage;
     }
 
     /// The accepted launcher agreement version.

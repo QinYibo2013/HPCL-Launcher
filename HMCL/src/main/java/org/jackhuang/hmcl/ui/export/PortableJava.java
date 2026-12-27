@@ -132,7 +132,7 @@ record PortableJava(Path archive, String hash, int major, long bytes) {
                 if (!dest.startsWith(root)) throw new IOException("Java 包路径越界");
                 Files.createDirectories(dest.getParent());
                 try (var out = Files.newOutputStream(dest, StandardOpenOption.CREATE_NEW)) {
-                    copy(zip,out,remaining,()->false);
+                    copy(zip,out,remaining,Thread.currentThread()::isInterrupted);
                 }
                 remaining -= Files.size(dest);
             }

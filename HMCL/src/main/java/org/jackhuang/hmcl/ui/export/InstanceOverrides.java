@@ -104,20 +104,31 @@ final class InstanceOverrides {
 
     static void add(Path pack, Path versionRoot, Path game, boolean settings, @Nullable Path world,
                     InstanceExecutable.Contents contents, boolean downloads) throws IOException {
+        add(pack, versionRoot, game, settings, world, contents, downloads, null,
+                new ExportProgress(false, false, world != null, !downloads));
+    }
+
+    static void add(Path pack, Path versionRoot, Path game, boolean settings, @Nullable Path world,
+                    InstanceExecutable.Contents contents, boolean downloads, @Nullable String language,
+                    ExportProgress progress) throws IOException {
         Path index = versionRoot.resolve("modrinth.index.json");
         boolean hasIndex = downloads && Files.isRegularFile(index, LinkOption.NOFOLLOW_LINKS);
         boolean hasScreenshots = contents.files().stream().anyMatch(path -> path.startsWith("screenshots/"));
-        boolean hasOverrides = settings || world != null || contents.sodium() || contents.servers() || hasScreenshots;
+        boolean hasOverrides = language != null || settings || world != null || contents.sodium() || contents.servers() || hasScreenshots;
         if (!hasIndex && !hasOverrides) return;
         try (var archive = FileSystems.newFileSystem(pack)) {
             if (hasIndex) includePublicDownloads(archive, index, game, contents.files());
             if (!hasOverrides) return;
             Path overrides = Files.createDirectories(archive.getPath("/client-overrides"));
             if (settings) writeOptions(game.resolve("options.txt"), overrides.resolve("options.txt"));
-            if (world != null) writeWorld(Objects.requireNonNull(world.getParent()), world, overrides);
+            if (world != null) writeWorld(Objects.requireNonNull(world.getParent()), world, overrides, progress);
             if (contents.sodium()) writeSodium(game, overrides);
             if (contents.servers()) writeServers(game.resolve("servers.dat"), overrides.resolve("servers.dat"));
             if (hasScreenshots) writeScreenshots(game, overrides, contents.files());
+            if (language != null) {
+                progress.phase("正在设置游戏语言 · " + language);
+                GameLanguages.initialize(overrides.resolve("options.txt"), language);
+            }
         }
     }
 
@@ -215,7 +226,7 @@ final class InstanceOverrides {
     }
 
     /// Copies region files and public world metadata. Personal inventories, UUIDs, player files and logs are omitted.
-    private static void writeWorld(Path saves, Path selected, Path overrides) throws IOException {
+    private static void writeWorld(Path saves, Path selected, Path overrides, ExportProgress progress) throws IOException {
         Path world = selected.toAbsolutePath().normalize();
         if (!Objects.equals(world.getParent(), saves.toAbsolutePath().normalize())
                 || !InstanceExecutable.discoverWorlds(saves).contains(world.getFileName().toString())
@@ -252,7 +263,9 @@ final class InstanceOverrides {
                             || !name.matches("r[.]-?[0-9]+[.]-?[0-9]+[.]mc[ar]")) continue;
                     bytes += Files.size(file);
                     if (bytes > 1L << 30 || ++count > 10000) throw new IOException("存档超过导出限制");
-                    Files.copy(file, target.resolve(name));
+                    try (var stream = Files.newOutputStream(target.resolve(name), StandardOpenOption.CREATE_NEW)) {
+                        progress.copy("saves/" + worldName + "/" + name, file, stream);
+                    }
                 }
             }
         }

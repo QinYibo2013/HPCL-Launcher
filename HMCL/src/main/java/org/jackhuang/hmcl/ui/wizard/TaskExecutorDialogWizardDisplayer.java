@@ -22,6 +22,9 @@ import org.jackhuang.hmcl.task.Task;
 import org.jackhuang.hmcl.task.TaskExecutor;
 import org.jackhuang.hmcl.task.TaskListener;
 import org.jackhuang.hmcl.ui.Controllers;
+import org.jackhuang.hmcl.game.HMCLGameRepository;
+import org.jackhuang.hmcl.ui.construct.MessageDialogPane;
+import org.jackhuang.hmcl.ui.versions.Versions;
 import org.jackhuang.hmcl.ui.construct.MessageDialogPane.MessageType;
 import org.jackhuang.hmcl.ui.construct.TaskExecutorDialogPane;
 import org.jackhuang.hmcl.util.SettingsMap;
@@ -60,7 +63,17 @@ public abstract class TaskExecutorDialogWizardDisplayer extends AbstractWizardDi
                 public void onStop(boolean success, TaskExecutor executor) {
                     runInFX(() -> {
                         if (success) {
-                            if (settings.get("success_message") instanceof String successMessage)
+                            if (settings.get("hpcl_installed_repository") instanceof HMCLGameRepository repository
+                                && settings.get("name") instanceof String id && repository.hasVersion(id)) {
+                            Controllers.dialog(new MessageDialogPane.Builder(String.valueOf(settings.get("success_message")),
+                                    "安装完成", MessageType.SUCCESS)
+                                    .addAction("启动游戏", () -> {
+                                        onEnd();
+                                        Versions.launch(repository, id);
+                                    })
+                                    .addExtraAction("打开文件夹", () -> Versions.openFolder(repository, id))
+                                    .ok(() -> onEnd()).build());
+                        } else if (settings.get("success_message") instanceof String successMessage)
                                 Controllers.dialog(successMessage, null, MessageType.SUCCESS, () -> onEnd());
                             else if (!settings.containsKey("forbid_success_message"))
                                 Controllers.dialog(i18n("message.success"), null, MessageType.SUCCESS, () -> onEnd());

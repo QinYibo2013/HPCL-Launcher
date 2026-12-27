@@ -1373,10 +1373,7 @@ public final class PCLTheme {
     /// PCL `HintType`: Blue / Green / Red.
     public enum ToastKind { INFO, SUCCESS, ERROR }
 
-    /// PCL `ModMain.HintTick`: a stack of translucent gradient capsules that
-    /// slide in from the left with `AniEaseOutElastic(Weak)`, saturate from a
-    /// 30% white wash over 250ms, stay for `800 + clamp(len,5,23)*180` ms,
-    /// then slide back out. Duplicate hints only extend the timer.
+    /// Theme-aware status messages share a single hold timer per distinct message.
     public static final class ToastLayer extends VBox {
         private ToastLayer() {
             setAlignment(Pos.BOTTOM_LEFT);
@@ -1422,7 +1419,7 @@ public final class PCLTheme {
 
     private static final class ToastCard extends StackPane {
         final String content;
-        final Region wash = new Region();
+        final Label message = new Label();
         PauseTransition hold;
         Timeline enter, exit;
         boolean leaving;
@@ -1431,17 +1428,26 @@ public final class PCLTheme {
             this.content = text;
             getStyleClass().addAll("hpcl-toast-card", toastStyle(kind));
             setAlignment(Pos.CENTER_LEFT);
-            setMinHeight(26);
-            setPrefHeight(26);
-            setMaxHeight(26);
+            setMinHeight(32);
             setMaxWidth(Region.USE_PREF_SIZE);
-            setTranslateX(-70);
-            wash.getStyleClass().add("hpcl-toast-wash");
-            wash.setOpacity(0.7);
-            Label label = new Label(text);
-            label.getStyleClass().add("hpcl-toast-text");
-            label.setPadding(new Insets(5, 8, 5, 33));
-            getChildren().setAll(wash, label);
+            setTranslateX(-54);
+            message.setText(text);
+            message.setMaxWidth(460);
+            message.setWrapText(true);
+            message.setGraphicTextGap(8);
+            message.getStyleClass().add("hpcl-toast-text");
+            message.setPadding(new Insets(7, 12, 7, 32));
+            setStatus(kind);
+            getChildren().setAll(message);
+        }
+
+        private void setStatus(ToastKind kind) {
+            SVG symbol = switch (kind) {
+                case SUCCESS -> SVG.CHECK_CIRCLE;
+                case ERROR -> SVG.ERROR;
+                case INFO -> SVG.INFO;
+            };
+            message.setGraphic(symbol.createIcon(17));
         }
 
         int holdTime() {
@@ -1453,26 +1459,19 @@ public final class PCLTheme {
             if (!AnimationUtils.isAnimationEnabled()) {
                 setTranslateX(-20);
                 setOpacity(1);
-                wash.setOpacity(0);
                 scheduleHide(holdTime());
                 return;
             }
             enter = new Timeline(
                     new KeyFrame(Duration.ZERO,
-                            new KeyValue(translateXProperty(), -70, ELASTIC_WEAK),
+                            new KeyValue(translateXProperty(), -54, OUT_WEAK),
                             new KeyValue(opacityProperty(), 0, OUT_WEAK)),
                     new KeyFrame(Duration.millis(100),
                             new KeyValue(opacityProperty(), 1, OUT_WEAK)),
-                    new KeyFrame(Duration.millis(400),
-                            new KeyValue(translateXProperty(), -20, ELASTIC_WEAK))
+                    new KeyFrame(Duration.millis(185),
+                            new KeyValue(translateXProperty(), -20, OUT_WEAK))
             );
             enter.play();
-            new Timeline(
-                    new KeyFrame(Duration.millis(100),
-                            new KeyValue(wash.opacityProperty(), 0.7, OUT_WEAK)),
-                    new KeyFrame(Duration.millis(350),
-                            new KeyValue(wash.opacityProperty(), 0, OUT_WEAK))
-            ).play();
             scheduleHide(holdTime());
         }
 
@@ -1490,6 +1489,7 @@ public final class PCLTheme {
                 getStyleClass().removeIf(s -> s.startsWith("hpcl-toast-")
                         && !s.equals("hpcl-toast-card") && !s.equals(target));
                 getStyleClass().add(target);
+                setStatus(kind);
             }
             if (leaving) return;
             scheduleHide(holdTime());

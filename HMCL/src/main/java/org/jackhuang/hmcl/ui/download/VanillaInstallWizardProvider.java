@@ -71,7 +71,8 @@ public final class VanillaInstallWizardProvider implements WizardProvider {
     @Override
     public Object finish(SettingsMap settings) {
         settings.put("title", i18n("install.new_game.installation"));
-        settings.put("success_message", i18n("install.success"));
+        settings.put("hpcl_installed_repository", repository);
+        settings.put("success_message", settings.get("name") + " · " + i18n("install.success"));
         settings.put(FailureCallback.KEY, (settings1, exception, next) -> UpdateInstallerWizardProvider.alertFailureMessage(exception, next));
 
         return finishVersionDownloadingAsync(settings);

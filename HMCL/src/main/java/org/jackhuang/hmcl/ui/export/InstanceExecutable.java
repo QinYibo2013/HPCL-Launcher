@@ -37,13 +37,13 @@ import org.jackhuang.hmcl.Metadata;
 import org.jackhuang.hmcl.game.HMCLGameRepository;
 import org.jackhuang.hmcl.modpack.ModpackExportInfo;
 import org.jackhuang.hmcl.modpack.modrinth.ModrinthModpackExportTask;
-import org.jackhuang.hmcl.task.Task;
+import org.jackhuang.hmcl.ui.construct.MessageDialogPane;
 import org.jackhuang.hmcl.ui.Controllers;
 import org.jackhuang.hmcl.ui.wizard.WizardController;
 import org.jackhuang.hmcl.ui.wizard.WizardPage;
 import org.jackhuang.hmcl.ui.wizard.WizardProvider;
 import org.jackhuang.hmcl.util.SettingsMap;
-import org.jackhuang.hmcl.util.TaskCancellationAction;
+import org.jackhuang.hmcl.ui.FXUtils;
 import org.jackhuang.hmcl.util.io.JarUtils;
 import org.jackhuang.hmcl.util.platform.OperatingSystem;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -108,6 +108,7 @@ public final class InstanceExecutable {
         private final JFXTextField location = new JFXTextField();
 
         private @Nullable Path selectedOutput;
+        private @Nullable String language;
 
         InstanceWizard(HMCLGameRepository repository, String version, Path launcher) {
             this.repository = repository;
@@ -245,9 +246,9 @@ public final class InstanceExecutable {
             argumentHint.managedProperty().bind(hint.visibleProperty());
             hint.visibleProperty().bind(mode.getSelectionModel().selectedIndexProperty().isEqualTo(1));
             hint.managedProperty().bind(hint.visibleProperty());
+            var languages = new LanguagePicker(repository, version);
             PCLCollapsibleCard advanced = new PCLCollapsibleCard("高级选项", new VBox(10,
-                    bundle, javaHint, runtimeRow));
-            advanced.setSwapped(true, false);
+                    bundle, javaHint, runtimeRow, languages));
             JFXButton browse = new JFXButton("浏览…");
             browse.setOnAction(event -> {
                 FileChooser chooser = new FileChooser();
@@ -375,7 +376,8 @@ public final class InstanceExecutable {
                             throw new IllegalArgumentException("输出文件已存在，请选择其他文件名");
                         if (!Files.isDirectory(output.getParent()))
                             throw new IllegalArgumentException("输出目录不存在");
-                        selectedOutput = output;
+                        language = languages.code();
+                    selectedOutput = output;
                     } catch (RuntimeException error) {
                         validation.setText(error.getMessage());
                         return;
@@ -451,7 +453,7 @@ public final class InstanceExecutable {
                 default -> throw new IllegalStateException("请选择 EXE 打包模式");
             };
             javafx.application.Platform.runLater(() -> startExport(repository, version, launcher, contents,
-                    javaDir, strategy, includeSettings, worldDir, output, compat, Objects.requireNonNull(exeIcon)));
+                    javaDir, strategy, includeSettings, worldDir, output, compat, Objects.requireNonNull(exeIcon), language));
             return null;
         }
     }
@@ -525,23 +527,85 @@ public final class InstanceExecutable {
         @Override public String getTitle() { return title; }
     }
 
-    /// Uses the same task progress and message surfaces as other version management operations.
+    /// Poll bounded progress snapshots on the FX thread while the exporter owns temporary files.
     private static void startExport(HMCLGameRepository repository, String version, Path launcher,
                                     Contents contents, @Nullable PortableJava runtime, String strategy,
-                                    boolean includeSettings, @Nullable Path world, Path output, boolean compat, ExeIcon icon) {
-        Controllers.taskDialog(Task.runAsync(() -> export(repository, version, launcher, contents, runtime, strategy, includeSettings, world, output, compat, icon))
-                .whenComplete(org.jackhuang.hmcl.task.Schedulers.javafx(), error -> {
-                    if (error == null) {
-                        Controllers.dialog(output + "\n" + output.toFile().length() + " B", "实例导出完成", MessageType.SUCCESS);
-                    } else {
-                        Controllers.dialog(error.toString(), "实例导出失败", MessageType.ERROR);
-                    }
-                }), "打包为单个文件", TaskCancellationAction.NO_CANCEL);
+                                    boolean includeSettings, @Nullable Path world, Path output, boolean compat, ExeIcon icon,
+                                    @Nullable String language) {
+        var progress = new ExportProgress(runtime != null, language != null, world != null, compat);
+        var heading = new Label("正在导出游戏 · " + contents.name());
+        heading.getStyleClass().add("jfx-layout-heading");
+        heading.setWrapText(true);
+        var phase = new Label("正在分析游戏实例");
+        var bar = new javafx.scene.control.ProgressBar(0);
+        bar.setMaxWidth(Double.MAX_VALUE);
+        var details = new Label();
+        details.setWrapText(true);
+        var file = new Label();
+        file.setMinWidth(0);
+        file.setTextOverrun(javafx.scene.control.OverrunStyle.CENTER_ELLIPSIS);
+        var log = new javafx.scene.control.TextArea();
+        log.setEditable(false);
+        log.setPrefRowCount(5);
+        var history = new javafx.scene.control.TitledPane("详细日志", log);
+        history.setExpanded(false);
+        var cancel = new JFXButton("取消导出");
+        cancel.getStyleClass().add("hpcl-pcl-button");
+        cancel.setCancelButton(true);
+        cancel.setOnAction(e -> progress.cancel());
+        var actions = new HBox(cancel);
+        actions.setAlignment(Pos.CENTER_RIGHT);
+        var dialog = new VBox(10, heading, phase, bar, details, file, history, actions);
+        dialog.getStyleClass().addAll("jfx-dialog-layout", "hpcl-themed-message", "hpcl-export-progress");
+        dialog.setPrefWidth(480);
+        dialog.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        dialog.setPadding(new Insets(20));
+        var timer = new javafx.animation.Timeline(new javafx.animation.KeyFrame(javafx.util.Duration.millis(150), e -> {
+            var state = progress.snapshot();
+            phase.setText(state.phase());
+            details.setText(state.details());
+            file.setText(state.file());
+            bar.setProgress(state.overall());
+            cancel.setDisable(!state.canCancel());
+            if (!log.getText().equals(state.log())) {
+                log.setText(state.log());
+                log.positionCaret(log.getLength());
+            }
+        }));
+        timer.setCycleCount(javafx.animation.Animation.INDEFINITE);
+        Controllers.dialog(dialog);
+        timer.play();
+        java.util.concurrent.CompletableFuture.runAsync(() -> {
+            try {
+                export(repository, version, launcher, contents, runtime, strategy, includeSettings, world, output,
+                        compat, icon, language, progress);
+            } catch (Exception e) {
+                throw new java.util.concurrent.CompletionException(e);
+            }
+        }, runnable -> {
+            var thread = new Thread(runnable, "HPCL-Instance-Export");
+            thread.setDaemon(true);
+            thread.start();
+        }).whenCompleteAsync((ignored, error) -> {
+            timer.stop();
+            dialog.fireEvent(new org.jackhuang.hmcl.ui.construct.DialogCloseEvent());
+            if (progress.cancelled()) return;
+            if (error == null) {
+                bar.setProgress(1);
+                Controllers.dialog(new MessageDialogPane.Builder(output.toString(), "实例导出完成", MessageType.SUCCESS)
+                        .addAction("打开文件夹", () -> FXUtils.openFolder(output.getParent())).ok(null).build());
+            } else {
+                var cause = error.getCause() == null ? error : error.getCause();
+                Controllers.dialog(progress.snapshot().phase() + "\n" + cause, "实例导出失败", MessageType.ERROR);
+            }
+        }, javafx.application.Platform::runLater);
     }
 
     /// Whitelists individual top-level content files and delegates dependency resolution to the pack exporter.
     private static void export(HMCLGameRepository repository, String version, Path launcher,
-                               Contents contents, @Nullable PortableJava javaPack, String strategy, boolean includeSettings, @Nullable Path world, Path output, boolean compat, ExeIcon icon) throws Exception {
+                               Contents contents, @Nullable PortableJava javaPack, String strategy, boolean includeSettings, @Nullable Path world, Path output, boolean compat, ExeIcon icon,
+                               @Nullable String language, ExportProgress progress) throws Exception {
+        progress.phase("正在分析游戏实例");
         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
         var analyzer = org.jackhuang.hmcl.download.LibraryAnalyzer.analyze(
                 repository.getResolvedPreservingPatchesVersion(version), repository.getGameVersion(version).orElse(null));
@@ -549,11 +613,13 @@ public final class InstanceExecutable {
             if (!Set.of("game", "forge", "neoforge", "fabric", "quilt").contains(component.getLibraryId()))
                 throw new IOException("Modrinth 清单无法重建此组件：" + component.getLibraryId());
         }
+        progress.phase("正在检查游戏文件");
         List<String> allowed = new ArrayList<>();
         // An empty whitelist means "include everything" to the legacy exporter.
         allowed.add("/");
         Path root = repository.getRunDirectory(version);
         for (String relative : contents.files()) {
+            progress.file(relative);
             String[] parts = relative.split("/", -1);
             if (parts.length != 2 || !safeName(parts[1]) || !Set.of("mods", "resourcepacks", "shaderpacks", "screenshots").contains(parts[0]))
                 throw new IOException("不支持的文件：" + relative);
@@ -569,26 +635,34 @@ public final class InstanceExecutable {
         Path runtime = null;
         try {
             if (javaPack != null) {
+                progress.phase("正在准备 Java 运行环境");
                 runtime = Files.createTempDirectory("hpcl-temurin-");
                 javaPack.unpack(runtime);
             }
+            progress.phase(compat ? "正在准备实例文件容器" : "正在检查依赖并压缩整合包");
             if (compat) {
                 try (var empty = new ZipOutputStream(Files.newOutputStream(pack))) { empty.finish(); }
             } else new ModrinthModpackExportTask(repository, version, info, pack).execute();
-            InstanceOverrides.add(pack, repository.getVersionRoot(version), root, includeSettings, world, contents, !compat);
+            progress.phase(compat ? "正在处理所选配置和附加文件" : "正在处理模组、资源包及所选文件");
+            InstanceOverrides.add(pack, repository.getVersionRoot(version), root, includeSettings, world, contents, !compat, language, progress);
             Path temporary = Files.createTempFile(output.getParent(), ".hpcl-", ".tmp");
             try {
                 @Nullable CompatPackage spec = null;
                 if (compat) {
+                    progress.phase("正在检查模组、资源包及游戏依赖，生成启动配置");
                     var settings = repository.getEffectiveGameSettings(version);
                     spec = CompatPackage.describe(repository, version, contents,
                             settings.getInheritable(org.jackhuang.hmcl.setting.GameSettings::jvmOptionsProperty),
                             settings.getInheritable(org.jackhuang.hmcl.setting.GameSettings::gameArgumentsProperty),
                             settings.getInheritable(org.jackhuang.hmcl.setting.GameSettings::maxMemoryProperty));
+                    spec.progress = progress;
                 }
-                if (world != null) writePortableZip(launcher, pack, runtime, strategy, contents.name(), temporary, spec, icon);
+                if (world != null) writePortableZip(launcher, pack, runtime, strategy, contents.name(), temporary, spec, icon, progress);
                 else if (spec != null) spec.write(pack, runtime, strategy, false, temporary, icon);
-                else write(launcher, pack, runtime, strategy, false, temporary, icon);
+                else write(launcher, pack, runtime, strategy, false, temporary, icon, progress);
+                progress.phase("正在校验导出文件");
+                ExportProgress.verify(temporary, compat, world != null ? contents.name() : null);
+                progress.publish();
                 try {
                     Files.createLink(output, temporary);
                 } catch (FileAlreadyExistsException conflict) {
@@ -623,22 +697,28 @@ public final class InstanceExecutable {
 
     /// Builds a portable bundle containing a launcher, a human-readable guide and a sibling world copy.
     private static void writePortableZip(Path launcher, Path pack, @Nullable Path runtime,
-                                         String strategy, String name, Path output, @Nullable CompatPackage spec, ExeIcon icon) throws IOException {
+                                         String strategy, String name, Path output, @Nullable CompatPackage spec, ExeIcon icon, ExportProgress progress) throws IOException {
         Path executable = Files.createTempFile(output.getParent(), ".hpcl-launch-", ".exe");
         try {
-            if (spec == null) write(launcher, pack, runtime, strategy, true, executable, icon);
+            if (spec == null) write(launcher, pack, runtime, strategy, true, executable, icon, progress);
             else spec.write(pack, runtime, strategy, true, executable, icon);
+            ExportProgress.verify(executable, spec != null, null);
             try (var zip = new ZipOutputStream(new BufferedOutputStream(Files.newOutputStream(output)));
                  var archive = FileSystems.newFileSystem(pack)) {
                 zip.setLevel(Deflater.BEST_SPEED);
-                zip.putNextEntry(new ZipEntry(name + ".exe"));
-                Files.copy(executable, zip);
-                zip.closeEntry();
                 Path saves = archive.getPath("/client-overrides/saves");
                 try (var paths = Files.walk(saves)) {
-                    for (Path file : paths.filter(Files::isRegularFile).toList()) {
-                        zip.putNextEntry(new ZipEntry(".minecraft/saves/" + saves.relativize(file).toString()));
-                        Files.copy(file, zip);
+                    var entries = paths.filter(Files::isRegularFile).toList();
+                    long size = Files.size(executable);
+                    for (Path path : entries) size += Files.size(path);
+                    progress.begin("正在压缩 EXE 和存档", entries.size() + 1, size);
+                    zip.putNextEntry(new ZipEntry(name + ".exe"));
+                    progress.copy(name + ".exe", executable, zip);
+                    zip.closeEntry();
+                    for (Path file : entries) {
+                        String relative = ".minecraft/saves/" + saves.relativize(file);
+                        zip.putNextEntry(new ZipEntry(relative));
+                        progress.copy(relative, file, zip);
                         zip.closeEntry();
                     }
                 }
@@ -658,11 +738,17 @@ public final class InstanceExecutable {
     }
 
     /// Appends a fixed-name archive to the native bootstrap. A JAR receives HPCL's normal native launcher prefix.
-    private static void write(Path launcher, Path pack, @Nullable Path runtime, String strategy, boolean portable, Path output, ExeIcon icon) throws IOException {
+    private static void write(Path launcher, Path pack, @Nullable Path runtime, String strategy, boolean portable, Path output, ExeIcon icon, ExportProgress progress) throws IOException {
+        progress.phase("正在处理 EXE 图标");
         try (var raw = new BufferedOutputStream(Files.newOutputStream(output))) {
             try (var stub = Objects.requireNonNull(ExeIcon.class.getResourceAsStream("/assets/instance-bootstrap.exe"))) {
                 raw.write(icon.apply(stub.readAllBytes()));
             }
+            Map<String, Path> files = new LinkedHashMap<>();
+            files.put("HPCL.exe", launcher);
+            files.put("modpack.mrpack", pack);
+            if (runtime != null) writeRuntime(runtime, files);
+            progress.writing(files.values());
             try (var zip = new ZipOutputStream(raw); var input = new BufferedInputStream(Files.newInputStream(launcher))) {
                 zip.setLevel(Deflater.BEST_SPEED);
                 zip.putNextEntry(new ZipEntry("HPCL.exe"));
@@ -672,10 +758,10 @@ public final class InstanceExecutable {
                 long prefix = nativeExe ? 0 : copyResource("/assets/HMCLauncher.exe", zip);
                 if (prefix + Files.size(launcher) > 2L << 30 || Files.size(pack) > 2L << 30)
                     throw new IOException("单项超过 2 GiB");
-                input.transferTo(zip);
+                progress.copy("HPCL.exe", input, zip);
                 zip.closeEntry();
                 zip.putNextEntry(new ZipEntry("modpack.mrpack"));
-                Files.copy(pack, zip);
+                progress.copy("modpack.mrpack", pack, zip);
                 zip.closeEntry();
                 zip.putNextEntry(new ZipEntry("java-policy.txt"));
                 zip.write(strategy.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
@@ -685,23 +771,24 @@ public final class InstanceExecutable {
                     zip.write('1');
                     zip.closeEntry();
                 }
-                if (runtime != null) writeRuntime(runtime, zip);
+                for (var entry : files.entrySet()) {
+                    if (entry.getValue().equals(launcher) || entry.getValue().equals(pack)) continue;
+                    zip.putNextEntry(new ZipEntry(entry.getKey()));
+                    progress.copy(entry.getKey(), entry.getValue(), zip);
+                    zip.closeEntry();
+                }
             }
         }
     }
 
     /// Copies only the runtime layout and licensing notices of an explicitly approved Windows distribution.
-    private static void writeRuntime(Path runtime, ZipOutputStream zip) throws IOException {
+    private static void writeRuntime(Path runtime, Map<String, Path> files) throws IOException {
         if (!Files.isRegularFile(runtime.resolve("release"), LinkOption.NOFOLLOW_LINKS))
             throw new IOException("缺少 Java release 文件");
         try (var java = Files.newInputStream(runtime.resolve("bin/java.exe"))) {
             if (java.read() != 'M' || java.read() != 'Z') throw new IOException("需要 Windows Java");
         }
-        visitRuntime(runtime, (path, file) -> {
-            zip.putNextEntry(new ZipEntry(path));
-            Files.copy(file, zip);
-            zip.closeEntry();
-        });
+        visitRuntime(runtime, files::put);
     }
 
     /// Streams only files permitted by both exporters.

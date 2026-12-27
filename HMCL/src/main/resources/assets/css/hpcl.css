@@ -901,35 +901,20 @@ code, .monospace { -fx-font-family: "Monospaced"; }
     -fx-padding: 0 8 0 8;
 }
 
-/* Modules/ModMain.vb HintTick: bottom-left gradient capsule, radius
-   (0,6,6,0), height 26, white 13px text inset 33px from the left.
-   Colours: Blue 215,37,155,252 -> 215,10,142,252; Green 33,177,33 ->
-   29,160,29; Red 255,53,11 -> 255,43,0 (alpha 215/255 ~ 0.84). */
+/* Use a solid surface and let the status glyph carry the accent. */
 .hpcl-toast-layer { -fx-background-color: transparent; }
 .hpcl-toast-card {
-    -fx-background-radius: 0 6 6 0;
+    -fx-background-radius: 0 5 5 0;
     -fx-background-insets: 0;
-    -fx-effect: dropshadow(gaussian, rgba(11, 91, 203, 0.30), 8, 0.2, 0, 2);
+    -fx-background-color: -monet-surface-container-highest;
+    -fx-effect: null;
 }
-.hpcl-toast-info {
-    -fx-background-color: linear-gradient(to bottom,
-        rgba(37, 155, 252, 0.84), rgba(10, 142, 252, 0.84));
-}
-.hpcl-toast-success {
-    -fx-background-color: linear-gradient(to bottom,
-        rgba(33, 177, 33, 0.84), rgba(29, 160, 29, 0.84));
-}
-.hpcl-toast-error {
-    -fx-background-color: linear-gradient(to bottom,
-        rgba(255, 53, 11, 0.84), rgba(255, 43, 0, 0.84));
-}
-.hpcl-toast-wash {
-    -fx-background-color: #FFFFFF;
-    -fx-background-radius: 0 6 6 0;
-}
+.hpcl-toast-card .svg { -fx-fill: -monet-primary; }
+.hpcl-toast-error .svg { -fx-fill: -monet-error; }
 .hpcl-toast-text {
-    -fx-text-fill: #FFFFFF;
+    -fx-text-fill: -monet-on-surface;
     -fx-font-size: 13px;
+    -fx-font-weight: normal;
 }
 
 /* Controls/MyCheckBox.xaml: 18x18 box, radius 3, 1.1px border,
@@ -1590,35 +1575,46 @@ code, .monospace { -fx-font-family: "Monospaced"; }
 .hpcl-hub-scroll { -fx-background-color: transparent; -fx-padding: 0; -fx-fit-to-width: true; }
 .hpcl-hub-scroll > .viewport { -fx-background-color: transparent; }
 .hpcl-hub-flow {
-    -fx-padding: 25 25 10 25;
-    -fx-spacing: 15;
+    -fx-padding: 16 20 14 20;
+    -fx-spacing: 14;
     -fx-background-color: transparent;
 }
 .hpcl-hub-card-title {
+    -fx-font-size: 14px;
+    -fx-font-weight: normal;
+    -fx-padding: 0 2;
+    -fx-text-fill: -monet-primary;
+}
+.hpcl-hub-group {
+    -fx-padding: 10 12;
+    -fx-background-color: -monet-surface-container-lowest;
+    -fx-background-radius: 5;
+}
+.hpcl-hub-group .hpcl-card-list-item, .hpcl-hub-action {
+    -fx-background-color: transparent;
+    -fx-padding: 5 6;
+    -fx-min-height: 28;
+    -fx-background-radius: 4;
+}
+.hpcl-hub-group .hpcl-card-list-item:hover, .hpcl-hub-action:hover, .hpcl-hub-action:focused {
+    -fx-background-color: -monet-surface-container-high;
+}
+.hpcl-hub-group .hpcl-card-list-item:pressed { -fx-background-color: -monet-surface-container-highest; }
+.hpcl-hub-group .hpcl-list-icon .svg, .hpcl-hub-action .svg { -fx-fill: -monet-primary; }
+.hpcl-hub-text, .hpcl-hub-group .hpcl-list-title, .hpcl-hub-link {
     -fx-font-size: 13px;
     -fx-font-weight: normal;
-    -fx-text-fill: -hpcl-c1;
+    -fx-text-fill: -monet-on-surface;
 }
-.hpcl-hub-text {
-    -fx-font-size: 13px;
-    -fx-text-fill: -hpcl-ink-2;
-}
-.hpcl-hub-muted {
+.hpcl-hub-muted, .hpcl-hub-group .hpcl-list-subtitle {
     -fx-font-size: 12px;
-    -fx-text-fill: -hpcl-ink-muted;
+    -fx-text-fill: -monet-on-surface-variant;
 }
-.hpcl-hub-link {
-    -fx-text-fill: -hpcl-c2;
-    -fx-font-size: 13px;
-    -fx-underline: true;
-    -fx-cursor: hand;
-}
+.hpcl-hub-link { -fx-cursor: hand; }
+.hpcl-hub-action:hover .hpcl-hub-link { -fx-text-fill: -monet-primary; }
 .hpcl-hub-badge {
-    -fx-background-color: -hpcl-c6;
-    -fx-text-fill: -hpcl-c2;
-    -fx-background-radius: 10;
-    -fx-padding: 2 9 2 9;
-    -fx-font-size: 11px;
+    -fx-text-fill: -monet-primary;
+    -fx-font-size: 12px;
     -fx-font-weight: normal;
 }
 .hpcl-hub-stat-value {
@@ -1650,26 +1646,25 @@ code, .monospace { -fx-font-family: "Monospaced"; }
 
 /* PCL2 PageOtherHelp.xaml MySearchBox + expandable help rows */
 .hpcl-hub-search {
-    -fx-background-color: #FFFFFF;
+    -fx-background-color: -monet-surface-container-low;
     -fx-background-radius: 5;
-    -fx-border-color: -hpcl-divider;
+    -fx-border-color: -monet-outline-variant;
     -fx-border-radius: 5;
     -fx-border-width: 1;
     -fx-padding: 7 10 7 10;
     -fx-font-size: 13px;
-    -fx-text-fill: -hpcl-ink;
-    -fx-prompt-text-fill: -hpcl-ink-muted;
+    -fx-text-fill: -monet-on-surface;
+    -fx-prompt-text-fill: -monet-on-surface-variant;
 }
-.hpcl-hub-search:focused { -fx-border-color: -hpcl-c3; }
+.hpcl-hub-search:focused { -fx-border-color: -monet-primary; }
 .hpcl-hub-search-hint {
-    -fx-text-fill: -hpcl-ink-muted;
+    -fx-text-fill: -monet-on-surface-variant;
     -fx-font-size: 13px;
 }
 .hpcl-hub-help-list { -fx-padding: 4 0 0 0; }
 .hpcl-hub-answer {
-    -fx-padding: 2 8 10 42;
-    -fx-text-fill: -hpcl-ink-2;
-    -fx-font-size: 12.5px;
+    -fx-padding: 3 10 8 38;
+    -fx-text-fill: -monet-on-surface-variant;
 }
 
 /* PCL2 PageSelectRight version cards */
@@ -2003,3 +1998,48 @@ code, .monospace { -fx-font-family: "Monospaced"; }
 .hpcl-fixed-scroll > .scroll-bar:vertical { -fx-opacity: 0; }
 .hpcl-fixed-scroll:hover > .scroll-bar:vertical,
 .hpcl-fixed-scroll:focused > .scroll-bar:vertical { -fx-opacity: 1; }
+
+/* VersionsPage: retain the hit target without button chrome. */
+.hpcl-version-refresh, .hpcl-version-refresh:hover, .hpcl-version-refresh:pressed, .hpcl-version-refresh:focused {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-effect: null;
+    -fx-alignment: center;
+    -fx-padding: 0;
+    -fx-cursor: hand;
+}
+.hpcl-version-refresh .svg { -fx-fill: -monet-on-surface-variant; }
+.hpcl-version-refresh:hover .svg, .hpcl-version-refresh:focused .svg { -fx-fill: -monet-primary; }
+
+.jfx-dialog-layout.hpcl-result-dialog, .jfx-dialog-layout.hpcl-export-progress {
+    -fx-background-color: -monet-surface-container-lowest;
+    -fx-background-radius: 6;
+    -fx-effect: null;
+    -fx-padding: 18 20;
+}
+.jfx-dialog-layout.hpcl-result-dialog .jfx-layout-heading {
+    -fx-border-width: 0;
+    -fx-padding: 0 7 2 7;
+}
+.jfx-dialog-layout.hpcl-result-dialog .jfx-layout-heading .label,
+.jfx-dialog-layout.hpcl-export-progress .jfx-layout-heading {
+    -fx-font-weight: normal;
+    -fx-font-size: 16px;
+    -fx-text-fill: -monet-on-surface;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+}
+.jfx-dialog-layout.hpcl-result-dialog .jfx-layout-body .text {
+    -fx-font-weight: normal;
+    -fx-fill: -monet-on-surface;
+}
+.hpcl-result-dialog .hpcl-success-badge { -fx-padding: 0; -fx-background-color: transparent; }
+.hpcl-result-dialog.hpcl-msg-warn .hpcl-success-badge .svg { -fx-fill: -monet-error; }
+.jfx-dialog-layout.hpcl-result-dialog.hpcl-msg-warn .dialog-accept {
+    -fx-background-color: -monet-surface-container-low;
+    -fx-border-color: -monet-outline-variant;
+    -fx-text-fill: -monet-on-surface;
+}
+.jfx-dialog-layout.hpcl-result-dialog.hpcl-msg-warn .dialog-accept:hover {
+    -fx-background-color: -monet-surface-container-high;
+}

@@ -364,7 +364,30 @@ public final class VersionsPage extends Control implements WizardPage, Refreshab
                     categoryField.setConverter(stringConverter(type -> i18n("version.game." + type.name().toLowerCase(Locale.ROOT))));
                     categoryField.getSelectionModel().selectedItemProperty().addListener(o -> updateList());
 
-                    JFXButton refreshButton = FXUtils.newRaisedButton(i18n("button.refresh"));
+                    Button refreshButton = new Button();
+                    refreshButton.getStyleClass().setAll("hpcl-version-refresh");
+                    var refreshIcon = SVG.REFRESH.createUnpaddedIcon(20);
+                    refreshButton.setGraphic(refreshIcon);
+                    refreshButton.setAccessibleText(i18n("button.refresh"));
+                    refreshButton.setTooltip(new Tooltip(i18n("button.refresh")));
+                    refreshButton.setMinSize(36, 36);
+                    refreshButton.setPrefSize(36, 36);
+                    GridPane.setValignment(refreshButton, javafx.geometry.VPos.CENTER);
+                    var rotation = new javafx.animation.RotateTransition(javafx.util.Duration.millis(950), refreshIcon);
+                    rotation.setByAngle(360);
+                    rotation.setCycleCount(javafx.animation.Animation.INDEFINITE);
+                    rotation.setInterpolator(javafx.animation.Interpolator.LINEAR);
+                    Runnable updateRotation = () -> {
+                        if (control.status.get() == Status.LOADING && refreshButton.getScene() != null
+                                && org.jackhuang.hmcl.ui.animation.AnimationUtils.isAnimationEnabled()) {
+                            rotation.play();
+                        } else {
+                            rotation.stop();
+                            refreshIcon.setRotate(0);
+                        }
+                    };
+                    refreshButton.sceneProperty().addListener(o -> updateRotation.run());
+                    control.status.addListener(o -> updateRotation.run());
                     refreshButton.setOnAction(event -> control.onRefresh());
 
                     if (control.versionList.hasType()) {

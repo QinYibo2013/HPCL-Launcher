@@ -95,7 +95,7 @@ public final class PCLHubPage extends BorderPane implements DecoratorPage {
 
     private final ReadOnlyObjectWrapper<State> state =
             new ReadOnlyObjectWrapper<>(State.fromTitle("更多"));
-    private final VBox flow = new VBox(15);
+    private final VBox flow = new VBox(12);
     private final VBox sidebar = new VBox(2);
     private final StackPane contentStack = new StackPane();
     private final ScrollPane scroll = new ScrollPane(flow);
@@ -215,7 +215,10 @@ public final class PCLHubPage extends BorderPane implements DecoratorPage {
     // ==== card builders =================================================
 
     private static VBox card(String title, Node... children) {
-        return PCLTheme.createFlowCard(title, children);
+        var heading = text(title, "hpcl-hub-card-title");
+        var rows = new VBox(6, children);
+        rows.getStyleClass().add("hpcl-hub-group");
+        return new VBox(6, heading, rows);
     }
 
     private static Label text(String value, String style) {
@@ -233,7 +236,18 @@ public final class PCLHubPage extends BorderPane implements DecoratorPage {
     private static HBox actionLink(String label, Runnable action) {
         Label l = new Label(label);
         l.getStyleClass().add("hpcl-hub-link");
-        HBox box = new HBox(l);
+        HBox box = new HBox(8, SVG.ARROW_FORWARD.createIcon(16), l);
+        box.setAlignment(Pos.CENTER_LEFT);
+        box.getStyleClass().add("hpcl-hub-action");
+        box.setFocusTraversable(true);
+        box.setAccessibleRole(javafx.scene.AccessibleRole.BUTTON);
+        box.setAccessibleText(label);
+        box.setOnKeyPressed(e -> {
+            if (e.getCode() == javafx.scene.input.KeyCode.ENTER || e.getCode() == javafx.scene.input.KeyCode.SPACE) {
+                action.run();
+                e.consume();
+            }
+        });
         box.setCursor(javafx.scene.Cursor.HAND);
         box.setOnMouseClicked(e -> action.run());
         return box;
@@ -253,7 +267,7 @@ public final class PCLHubPage extends BorderPane implements DecoratorPage {
         StackPane searchBox = new StackPane(search, hint);
         StackPane.setAlignment(hint, Pos.CENTER_LEFT);
         StackPane.setMargin(hint, new Insets(0, 0, 0, 12));
-        helpList = new VBox(6);
+        helpList = new VBox(2);
         helpList.getStyleClass().add("hpcl-hub-help-list");
         refreshHelp("");
         search.textProperty().addListener((obs, old, value) -> {
@@ -265,7 +279,7 @@ public final class PCLHubPage extends BorderPane implements DecoratorPage {
                 text("① 在「下载」页安装游戏版本或整合包。\n" +
                         "② 返回主页，用左栏选择版本与账号。\n" +
                         "③ 点击「启动游戏」即可进入 Minecraft。", "hpcl-hub-text"),
-                PCLTheme.createHint("点击任意帮助条目可展开详细说明；下载时右下角的蓝色悬浮球可以打开任务管理。"),
+                text("点击帮助条目可展开说明。下载时可通过右下角的悬浮球打开任务管理。", "hpcl-hub-muted"),
                 link("打开完整帮助文档", Metadata.CONTACT_URL)));
     }
 
@@ -371,18 +385,19 @@ public final class PCLHubPage extends BorderPane implements DecoratorPage {
 
     /// PCL `PageOtherTest` (百宝箱): quick entries plus HPCL's real tools.
     private void buildToolbox(List<Node> out) {
-        out.add(card("快速入口",
-                PCLTheme.createCardListItem(SVG.PACKAGE2, "版本选择", "PCL2 风格的版本选择页",
+        out.add(card("游戏与下载",
+                PCLTheme.createCardListItem(SVG.PACKAGE2, "版本选择", "选择要启动的游戏实例",
                         () -> Controllers.navigate(Controllers.getVersionSelectPage())),
                 PCLTheme.createCardListItem(SVG.DOWNLOAD, "下载游戏", "安装新版本与整合包",
                         () -> { Controllers.getDownloadPage().showGameDownloads();
                                 Controllers.navigate(Controllers.getDownloadPage()); }),
                 PCLTheme.createCardListItem(SVG.FORMAT_LIST_BULLETED, "下载任务", "查看实时下载进度",
                         () -> Controllers.navigate(Controllers.getDownloadTaskPage())),
+                PCLTheme.createCardListItem(SVG.FOLDER_OPEN, "版本管理", "管理已安装的游戏版本",
+                        () -> Controllers.navigate(Controllers.getGameListPage()))));
+        out.add(card("启动器与账户",
                 PCLTheme.createCardListItem(SVG.SETTINGS, "全局设置", "Java、下载源与外观",
                         () -> Controllers.navigate(Controllers.getSettingsPage())),
-                PCLTheme.createCardListItem(SVG.FOLDER_OPEN, "版本管理", "管理已安装的游戏版本",
-                        () -> Controllers.navigate(Controllers.getGameListPage())),
                 PCLTheme.createCardListItem(SVG.PERSON, "账户管理", "添加或切换游戏账号",
                         () -> Controllers.navigate(Controllers.getAccountListPage()))));
         Runtime rt = Runtime.getRuntime();
@@ -403,8 +418,6 @@ public final class PCLHubPage extends BorderPane implements DecoratorPage {
         skins.getChildren().setAll(skinBox("Steve", STEVE_SKIN),
                 skinBox("Alex", ALEX_SKIN));
         out.add(card("内置皮肤 · 当前账号：" + user, skins));
-        out.add(card("关于本页",
-                text("此页面按 PCL2 的 PageOtherLeft / PageOtherTest 结构制作，内容取自 HPCL 实际功能与运行环境。", "hpcl-hub-muted")));
     }
 
     private static Image loadSkin(String resource) {
@@ -447,7 +460,7 @@ public final class PCLHubPage extends BorderPane implements DecoratorPage {
     /// PCL `PageOtherLeft.ItemVote` — new-feature voting.
     private void buildVote(List<Node> out) {
         out.add(card("新功能投票",
-                text("PCL2 在「更多」页提供新功能投票。这里列出 HPCL 后续可以优先完善的方向，欢迎在社区反馈。", "hpcl-hub-text"),
+                text("欢迎在社区讨论希望优先完善的功能。", "hpcl-hub-text"),
                 voteRow("更完整的联机大厅", "联机页功能与状态提示"),
                 voteRow("主题与背景自定义", "更多 PCL2 风格配色"),
                 voteRow("整合包一键更新", "自动比对版本差异"),

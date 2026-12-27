@@ -40,6 +40,7 @@ import java.util.zip.ZipFile;
 
 /// Windows launch plan, resolved once by the exporter. No authentication state is serialized.
 final class CompatPackage {
+    ExportProgress progress = new ExportProgress(false, false, false, true);
     final String title, minecraft, loader, version, mainClass, assetIndex;
     final int minimum;
     final List<String> vm = new ArrayList<>(), args = new ArrayList<>(), cp = new ArrayList<>();
@@ -308,6 +309,7 @@ final class CompatPackage {
                         files.put("game/"+name,file);
                     }
                 }
+                progress.phase("正在处理 EXE 图标");
                 Path preview=temp.resolve("icon.png");
                 Files.write(preview,artwork.frames[6]);
                 files.put("icon.png",preview);
@@ -326,6 +328,7 @@ final class CompatPackage {
 
     /// Emit streams without seeking back or using a signed 32-bit byte count.
     void stream(InputStream stub, DataOutputStream out, Map<String, Path> files, String policy, boolean portable) throws IOException {
+        progress.writing(files.values());
         long prefix = stub.transferTo(out);
         if (prefix < 1024) throw new IOException("兼容外壳不完整");
         var bytes = new ByteArrayOutputStream();
@@ -351,16 +354,22 @@ final class CompatPackage {
             String name = entry.getKey();
             validatePath(name);
             if (!seen.add(name)) throw new IOException("Windows 文件名冲突");
+            progress.file(name);
             field(table, name);
             var digest = sha256();
             long size = 0;
-            try (var in = Files.newInputStream(entry.getValue(), LinkOption.NOFOLLOW_LINKS)) {
+            // ZipFS entries in our private override archive do not accept NOFOLLOW_LINKS.
+            Path source = entry.getValue();
+            try (var in = source.getFileSystem() == FileSystems.getDefault()
+                    ? Files.newInputStream(source, LinkOption.NOFOLLOW_LINKS) : Files.newInputStream(source)) {
                 for (int n; (n = in.read(buffer)) >= 0; ) {
                     digest.update(buffer, 0, n);
                     out.write(buffer, 0, n);
+                    progress.advance(n);
                     size += n;
                 }
             }
+            progress.done();
             table.writeLong(size);
             table.write(digest.digest());
             if (bytes.size() > (16 << 20)) throw new IOException("清单超过 16 MiB");

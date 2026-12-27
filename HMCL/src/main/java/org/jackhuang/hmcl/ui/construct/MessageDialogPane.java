@@ -84,7 +84,9 @@ public final class MessageDialogPane extends HBox {
         // Mark so DialogUtils does not play the entrance animation twice.
         getProperties().put("hpcl.dialog.animated", Boolean.TRUE);
 
-        VBox vbox = new VBox(14);
+        boolean result = type == MessageType.SUCCESS || type == MessageType.ERROR;
+        if (result) getStyleClass().add("hpcl-result-dialog");
+        VBox vbox = new VBox(result ? 10 : 14);
         vbox.setMinWidth(0);
         HBox.setHgrow(vbox, Priority.ALWAYS);
         {
@@ -96,9 +98,9 @@ public final class MessageDialogPane extends HBox {
             titlePane.setMinWidth(0);
             // Keyed on the message type only: matching the localised text broke as
             // soon as the wording changed.
-            if (type == MessageType.SUCCESS) {
-                getStyleClass().add("hpcl-success-dialog");
-                var badge = new StackPane(type.getIcon().createIcon(22));
+            if (result) {
+                if (type == MessageType.SUCCESS) getStyleClass().add("hpcl-success-dialog");
+                var badge = new StackPane(type.getIcon().createIcon(20));
                 badge.getStyleClass().add("hpcl-success-badge");
                 badge.setMinSize(USE_PREF_SIZE, USE_PREF_SIZE);
                 badge.setMaxSize(USE_PREF_SIZE, USE_PREF_SIZE);

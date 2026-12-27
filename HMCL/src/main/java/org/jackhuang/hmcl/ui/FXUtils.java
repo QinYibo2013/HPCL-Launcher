@@ -1129,15 +1129,15 @@ public final class FXUtils {
     }
 
     public static void setIcon(Stage stage) {
-        // HPCL: feed the OS a full size ladder of the square HPCL logo so the
-        // taskbar / dock / alt-tab / _NET_WM_ICON picks the crispest frame.
-        // Adding several sizes also avoids blurry upscaling on HiDPI taskbars.
-        stage.getIcons().addAll(
-                newBuiltinImage("/assets/img/icon.png"),        // 32
-                newBuiltinImage("/assets/img/icon@2x.png"),     // 64
-                newBuiltinImage("/assets/img/icon@4x.png"),     // 128
-                newBuiltinImage("/assets/img/icon@8x.png"),     // 256
-                newBuiltinImage("/assets/img/icon-mac.png"));   // 512
+        // Some Glass backends only use the first frame. Never lead with a small bitmap.
+        var icons = new java.util.ArrayList<Image>();
+        icons.add(newBuiltinImage("/assets/img/icon-mac.png"));
+        for (int size : new int[]{256, 128, 96, 64, 56, 48, 40, 32, 28, 24, 20, 16}) {
+            String resource = "/assets/img/window/" + size + ".png";
+            if (FXUtils.class.getResource(resource) != null)
+                icons.add(newBuiltinImage(resource));
+        }
+        stage.getIcons().setAll(icons);
     }
 
     public static Image loadImage(Path path) throws Exception {
