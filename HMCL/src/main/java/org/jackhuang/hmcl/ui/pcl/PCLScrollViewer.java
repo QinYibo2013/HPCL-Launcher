@@ -117,6 +117,7 @@ public final class PCLScrollViewer {
         if (!pane.getStyleClass().contains(MARK)) pane.getStyleClass().add(MARK);
         Controller controller = new Controller(pane);
         pane.getProperties().put(CONTROLLER_KEY, controller);
+        installed.removeIf(ref -> ref.get() == null);
         installed.add(new WeakReference<>(pane));
         if (DEBUG) System.err.println("[PCLScroll] install " + pane.getStyleClass());
 
@@ -135,7 +136,10 @@ public final class PCLScrollViewer {
         // and route it to the currently active pane by walking the target's
         // parent chain.
         pane.sceneProperty().addListener((obs, oldScene, scene) -> {
-            if (scene == null) return;
+            if (scene == null) {
+                controller.stop();
+                return;
+            }
             Object marker = scene.getProperties().get("hpcl.scroll.wheel");
             if (marker != null) return;
             scene.getProperties().put("hpcl.scroll.wheel", Boolean.TRUE);
@@ -200,6 +204,8 @@ public final class PCLScrollViewer {
     /// flow, so [PCLScrollViewer#activate] picks it over nested list scrolls.
     public static void installPrimary(ScrollPane pane) {
         install(pane);
+        if (!pane.vbarPolicyProperty().isBound() && pane.getVbarPolicy() == ScrollPane.ScrollBarPolicy.AS_NEEDED)
+            pane.setVbarPolicy(ScrollPane.ScrollBarPolicy.ALWAYS);
         if (!pane.getStyleClass().contains(PRIMARY_MARK)) pane.getStyleClass().add(PRIMARY_MARK);
     }
 
@@ -263,7 +269,6 @@ public final class PCLScrollViewer {
         boolean value = controller != null && controller.realOffset > SHOW_THRESHOLD
                 && pane.isVisible() && pane.getScene() != null;
         if (scrolled.get() != value) scrolled.set(value);
-        installed.removeIf(ref -> ref.get() == null);
     }
 
     private static @Nullable Controller controllerOf(ScrollPane pane) {
@@ -331,11 +336,17 @@ public final class PCLScrollViewer {
             animateTo(target);
         }
 
+        void stop() {
+            if (animation == null) return;
+            animation.pause();
+            animation = null;
+        }
+
         void animateTo(double target) {
             double max = maxOffset();
             double to = clamp(target, 0, max);
             if (DEBUG) System.err.println("[PCLScroll] animate " + realOffset + " -> " + to + " max=" + max);
-            if (animation != null) animation.stop();
+            stop();
             if (!AnimationUtils.isAnimationEnabled() || Math.abs(to - realOffset) < 0.5) {
                 offset.set(to);
                 return;
@@ -362,10 +373,7 @@ public final class PCLScrollViewer {
         /// otherwise the next wheel event would jump back to the old target.
         void onExternalVvalue() {
             if (applying) return;
-            if (animation != null) {
-                animation.stop();
-                animation = null;
-            }
+            stop();
             realOffset = pane.getVvalue() * maxOffset();
             offset.set(realOffset);
             refresh();

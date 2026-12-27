@@ -107,7 +107,7 @@
 }
 
 .bold {
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
 }
 
 .memory-label {
@@ -152,7 +152,7 @@
 .announcement .title {
     -fx-text-fill: -monet-on-surface;
     -fx-font-size: 14px;
-    -fx-font-weight: BOLD;
+    -fx-font-weight: normal;
 }
 
 .announcement Text {
@@ -199,7 +199,7 @@
 
 .advanced-list-item:selected > .rippler-container > .container > .two-line-list-item > .first-line > .title {
     -fx-text-fill: -monet-on-secondary-container;
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
 }
 
 .advanced-list-item:selected .svg {
@@ -228,7 +228,7 @@
 
 .game-directory-list-item:selected > .rippler-container > BorderPane > .two-line-list-item > .first-line > .title {
     -fx-text-fill: -monet-on-secondary-container;
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
 }
 
 .game-directory-list-item:selected .svg {
@@ -544,7 +544,7 @@
 }
 
 .jfx-layout-heading {
-    -fx-font-weight: BOLD;
+    -fx-font-weight: normal;
     -fx-font-size: 20.0px;
     -fx-alignment: center-left;
     -fx-padding: 5.0 0.0 5.0 0.0;
@@ -598,7 +598,7 @@
 
 .method-title {
     -fx-text-fill: -monet-on-surface;
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
 }
 
 .method-desc {
@@ -618,7 +618,7 @@
 
 .code-box .code-label {
     -fx-font-size: 22px;
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
     -fx-text-fill: -monet-primary;
 }
 
@@ -688,7 +688,7 @@
 }
 
 .jfx-tool-bar .jfx-decorator-title {
-    -fx-font-weight: BOLD;
+    -fx-font-weight: normal;
 }
 
 .jfx-tool-bar.background {
@@ -745,7 +745,7 @@
 .jfx-tool-bar-second .label {
     -fx-text-fill: -monet-on-primary-container;
     -fx-font-size: 16;
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
 }
 
 .jfx-tool-bar-second .jfx-rippler {
@@ -909,7 +909,7 @@
 *******************************************************************************/
 
 .jfx-check-box {
-    -fx-font-weight: BOLD;
+    -fx-font-weight: normal;
     -fx-text-fill: -monet-on-surface;
     -jfx-checked-color: -monet-primary;
     -jfx-unchecked-color: transparent;
@@ -951,7 +951,7 @@
     -fx-background-color: -monet-surface-container-highest;
     -fx-highlight-fill: -monet-primary;
     -fx-text-fill: -monet-on-surface;
-    -fx-font-weight: BOLD;
+    -fx-font-weight: normal;
     -fx-prompt-text-fill: -monet-on-surface-variant;
     -fx-alignment: top-left;
     -fx-max-width: 1000000000;
@@ -1614,7 +1614,7 @@
 .custom-color-dialog .custom-color-field {
     -jfx-unfocus-color: -monet-on-surface;
     -fx-background-color: TRANSPARENT;
-    -fx-font-weight: BOLD;
+    -fx-font-weight: normal;
     -fx-alignment: top-left;
     -fx-max-width: 300;
 }
@@ -1867,7 +1867,7 @@
 .error-label {
     -fx-text-fill: -monet-error;
     -fx-font-size: 0.75em;
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
 }
 
 .error-icon {
@@ -1921,7 +1921,7 @@
 }
 
 .html-bold {
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
 }
 
 .html-italic {

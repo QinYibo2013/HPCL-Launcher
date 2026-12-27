@@ -88,6 +88,7 @@ public class Navigator extends TransitionPane {
         node.fireEvent(navigated);
         if (node instanceof PageAware) ((PageAware) node).onPageShown();
 
+        if (node.getProperties().containsKey(PROPERTY_DIALOG_CLOSE_HANDLER)) return;
         EventHandler<PageCloseEvent> handler = event -> close(node);
         node.getProperties().put(PROPERTY_DIALOG_CLOSE_HANDLER, handler);
         node.addEventHandler(PageCloseEvent.CLOSE, handler);
@@ -98,11 +99,22 @@ public class Navigator extends TransitionPane {
     }
 
     public void clear() {
-        while (stack.size() > 1)
-            close(stack.peek());
+        // Dispatch close events but do not attach and lay out every intermediate page.
+        while (stack.size() > 2) popPage();
+        if (stack.size() == 2) close(stack.peek());
     }
 
     @SuppressWarnings("unchecked")
+    private void popPage() {
+        Node page = stack.pop();
+        page.fireEvent(new NavigationEvent(this, page, Navigation.NavigationDirection.PREVIOUS, NavigationEvent.EXITED));
+        if (page instanceof PageAware aware) aware.onPageHidden();
+        if (!stack.contains(page)) {
+            Optional.ofNullable(page.getProperties().remove(PROPERTY_DIALOG_CLOSE_HANDLER))
+                    .ifPresent(handler -> page.removeEventHandler(PageCloseEvent.CLOSE, (EventHandler<PageCloseEvent>) handler));
+        }
+    }
+
     public void close(Node from) {
         FXUtils.checkFxUserThread();
 
@@ -117,10 +129,7 @@ public class Navigator extends TransitionPane {
 
         LOG.info("Closed page " + from);
 
-        Node poppedNode = stack.pop();
-        NavigationEvent exited = new NavigationEvent(this, poppedNode, Navigation.NavigationDirection.PREVIOUS, NavigationEvent.EXITED);
-        poppedNode.fireEvent(exited);
-        if (poppedNode instanceof PageAware pageAware) pageAware.onPageHidden();
+        popPage();
 
         backable.set(canGoBack());
         Node node = stack.peek();
@@ -139,8 +148,6 @@ public class Navigator extends TransitionPane {
         NavigationEvent navigated = new NavigationEvent(this, node, Navigation.NavigationDirection.PREVIOUS, NavigationEvent.NAVIGATED);
         node.fireEvent(navigated);
 
-        Optional.ofNullable(from.getProperties().get(PROPERTY_DIALOG_CLOSE_HANDLER))
-                .ifPresent(handler -> from.removeEventHandler(PageCloseEvent.CLOSE, (EventHandler<PageCloseEvent>) handler));
     }
 
     public Node getCurrentPage() {
@@ -173,7 +180,7 @@ public class Navigator extends TransitionPane {
 
         if (newView instanceof Region region) {
             region.setMinSize(0, 0);
-            FXUtils.setOverflowHidden(region);
+            if (region.getClip() == null) FXUtils.setOverflowHidden(region);
         }
     }
 

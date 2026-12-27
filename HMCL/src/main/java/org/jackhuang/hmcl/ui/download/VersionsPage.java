@@ -109,12 +109,16 @@ public final class VersionsPage extends Control implements WizardPage, Refreshab
         return new VersionsPageSkin(this);
     }
 
+    private long refreshGeneration;
+
     @Override
     public void refresh() {
+        long generation = ++refreshGeneration;
         status.set(Status.LOADING);
         Task<?> task = versionList.refreshAsync(gameVersion)
                 .thenSupplyAsync(() -> versionList.getVersions(gameVersion).stream().sorted().collect(Collectors.toList()))
                 .whenComplete(Schedulers.javafx(), (items, exception) -> {
+                    if (generation != refreshGeneration) return;
                     if (exception == null) {
                         versions.setAll(items);
                         status.set(Status.SUCCESS);

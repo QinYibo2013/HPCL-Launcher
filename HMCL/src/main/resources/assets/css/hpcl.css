@@ -45,8 +45,7 @@
        "Microsoft YaHei UI" resolves to a Latin-only Noto Sans and renders all
        Chinese as tofu, so Noto Sans CJK SC leads; Windows has no such family
        and falls through to Microsoft YaHei UI (the authentic PCL look). */
-    -hpcl-typeface: "Noto Sans CJK SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", "PingFang SC", "WenQuanYi Micro Hei", sans-serif;
-    -hpcl-mono-typeface: "Noto Sans Mono CJK SC", "Consolas", "Cascadia Mono", "DejaVu Sans Mono", monospace;
+    -hpcl-mono-typeface: "Monospaced";
 
     /* PCL ThemeRefreshMain / PanTitle.Background: three HSL(210, 85, 48 / 54 / 48)
        stops from left to right (ColorHueTopbarDelta = 0). */
@@ -89,18 +88,17 @@
 }
 
 .root {
-    -fx-font-family: "Noto Sans CJK SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", "PingFang SC", sans-serif;
+    -fx-font-weight: normal;
     -fx-font-size: 13px;
     -fx-text-fill: -hpcl-ink;
 }
 
 .label, .text, .text-flow, .titled-pane > .title, .menu-button, .choice-box, .combo-box {
-    -fx-font-family: "Noto Sans CJK SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", "PingFang SC", sans-serif;
     -fx-text-fill: -hpcl-ink;
 }
 
 /* Stock HMCL ink roles -> PCL ink levels */
-.title-label { -fx-text-fill: -hpcl-ink; -fx-font-weight: bold; }
+.title-label { -fx-text-fill: -hpcl-ink; -fx-font-weight: normal; }
 .subtitle-label { -fx-text-fill: -hpcl-ink-2; -fx-font-size: 12px; }
 .hyperlink { -fx-text-fill: -hpcl-c2; }
 .svg { -fx-fill: -hpcl-ink-2; }
@@ -109,25 +107,23 @@
 .two-line-list-item > .first-line > .title,
 .advanced-list-item .two-line-list-item .title,
 .game-directory-list-item .two-line-list-item .title {
-    -fx-font-family: "Noto Sans CJK SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", "PingFang SC", sans-serif;
     -fx-font-size: 13px;
     -fx-text-fill: -hpcl-ink;
 }
 .two-line-list-item .subtitle,
 .advanced-list-item .two-line-list-item .subtitle,
 .game-directory-list-item .two-line-list-item .subtitle {
-    -fx-font-family: "Noto Sans CJK SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", "PingFang SC", sans-serif;
     -fx-font-size: 11px;
     -fx-text-fill: -hpcl-ink-2;
 }
 .advanced-list-item:selected .two-line-list-item .title,
 .game-directory-list-item:selected .two-line-list-item .title {
     -fx-text-fill: -hpcl-c2;
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
 }
 
 /* Tab headers and navigation labels */
-.tab-label { -fx-font-size: 14px; -fx-text-fill: -hpcl-ink-2; }
+.tab-label { -fx-font-size: 13px; -fx-text-fill: -hpcl-ink-2; }
 .tab-header-background { -fx-background-color: transparent; }
 .tab-selected-line { -fx-background-color: -hpcl-c3; }
 .notice-pane .label, .notice-pane .text { -fx-text-fill: -hpcl-ink-2; }
@@ -136,7 +132,6 @@
 .hint.info { -fx-background-color: -hpcl-c7; -fx-border-color: -hpcl-c5; }
 
 .text-field, .text-area, .jfx-text-field, .jfx-text-area {
-    -fx-font-family: "Noto Sans CJK SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", "PingFang SC", sans-serif;
     -fx-text-fill: -hpcl-ink;
     -fx-prompt-text-fill: -hpcl-ink-muted;
 }
@@ -184,7 +179,7 @@
 
 .jfx-tool-bar .jfx-decorator-title {
     -fx-font-size: 13px;
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
     -fx-text-fill: -hpcl-ink;
 }
 
@@ -237,12 +232,12 @@
 
 .hpcl-card-title {
     -fx-font-size: 13px;
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
     -fx-text-fill: -hpcl-c1;
     -fx-padding: 0 0 8 0;
 }
 
-.hpcl-card:hover .hpcl-card-title {
+.hpcl-card-hover:hover .hpcl-card-title, .hpcl-card:hover .hpcl-card-title {
     -fx-text-fill: -hpcl-c2;
 }
 
@@ -252,7 +247,7 @@
     -fx-background-radius: 10;
     -fx-padding: 3 10 3 10;
     -fx-font-size: 11px;
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
 }
 
 /* ------------------------------------------------------------------ *
@@ -290,8 +285,8 @@
 }
 .hpcl-login-badge-text {
     -fx-text-fill: -hpcl-c3;
-    -fx-font-size: 14px;
-    -fx-font-weight: bold;
+    -fx-font-size: 13px;
+    -fx-font-weight: normal;
 }
 .hpcl-login-badge-icon, .hpcl-login-badge-icon .svg { -fx-fill: -hpcl-c3; }
 
@@ -345,7 +340,7 @@
 }
 .hpcl-card-list-item:hover { -fx-background-color: -hpcl-c7; }
 .hpcl-card-list-item:pressed { -fx-background-color: -hpcl-c6; }
-.hpcl-list-title { -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: -hpcl-ink; }
+.hpcl-list-title { -fx-font-size: 13px; -fx-font-weight: normal; -fx-text-fill: -hpcl-ink; }
 .hpcl-list-subtitle { -fx-font-size: 11.5px; -fx-text-fill: -hpcl-ink-2; }
 .hpcl-list-icon, .hpcl-list-icon .svg { -fx-fill: -hpcl-c3; }
 .hpcl-list-arrow, .hpcl-list-arrow .svg { -fx-fill: -hpcl-ink-muted; }
@@ -353,15 +348,15 @@
 .hpcl-brand { -fx-padding: 4 8 10 8; }
 
 .hpcl-brand-title {
-    -fx-font-size: 30px;
-    -fx-font-weight: bold;
+    -fx-font-size: 25px;
+    -fx-font-weight: normal;
     -fx-text-fill: -hpcl-c2;
 }
 
 .hpcl-brand-subtitle {
     -fx-font-size: 11px;
     -fx-text-fill: -hpcl-ink-2;
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
 }
 
 /* PCL MyListItem idles on ColorBrushBg1 (Color7 @ 190/255), fills with
@@ -437,8 +432,7 @@
 /* PCL LabTitleInner: ColorBrush8 (white), 15px, left inset 47px. */
 .hpcl-title-inner-label {
     -fx-text-fill: white;
-    -fx-font-size: 15px;
-    -fx-font-family: "Noto Sans CJK SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", "PingFang SC", sans-serif;
+    -fx-font-size: 14px;
 }
 
 /* PCL ShapeTitleLogo (white stroked, x=19) + LabTitleLogo (17px white bold). */
@@ -453,13 +447,13 @@
 }
 .hpcl-title-logo-letter {
     -fx-text-fill: white;
-    -fx-font-size: 14px;
-    -fx-font-weight: bold;
+    -fx-font-size: 13px;
+    -fx-font-weight: normal;
 }
 .hpcl-title-logo-text {
     -fx-text-fill: white;
-    -fx-font-size: 17px;
-    -fx-font-weight: bold;
+    -fx-font-size: 15px;
+    -fx-font-weight: normal;
 }
 
 /* PCL MyRadioButton.xaml: a translucent capsule, CornerRadius 13.5,
@@ -487,12 +481,11 @@
 .hpcl-nav-label {
     -fx-text-fill: white;
     -fx-font-size: 13px;
-    -fx-font-family: "Noto Sans CJK SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", "PingFang SC", sans-serif;
 }
 
 .hpcl-nav-item-active .hpcl-nav-label {
     -fx-text-fill: -hpcl-c3;
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
 }
 
 .hpcl-nav-icon, .hpcl-nav-icon .svg { -fx-fill: white; }
@@ -503,7 +496,7 @@
     -fx-text-fill: rgba(255, 255, 255, 0.85);
     -fx-font-size: 12px;
     -fx-padding: 0 4 0 8;
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
 }
 
 /* ------------------------------------------------------------------ *
@@ -515,20 +508,20 @@
 }
 
 .hpcl-home-title {
-    -fx-font-size: 32px;
-    -fx-font-weight: bold;
+    -fx-font-size: 26px;
+    -fx-font-weight: normal;
     -fx-text-fill: -hpcl-ink;
 }
 
 .hpcl-home-subtitle {
     -fx-font-size: 13px;
     -fx-text-fill: -hpcl-ink-2;
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
 }
 
 .hpcl-current-version {
-    -fx-font-size: 16px;
-    -fx-font-weight: bold;
+    -fx-font-size: 14px;
+    -fx-font-weight: normal;
     -fx-text-fill: -hpcl-c2;
 }
 
@@ -555,13 +548,13 @@
 .hpcl-quick-card:hover {
     -fx-background-color: -hpcl-c8;
     -fx-border-color: -hpcl-c4;
-    -fx-translate-y: -2px;
+
     -fx-effect: dropshadow(gaussian, rgba(72, 144, 245, 0.40), 6, 0.25, 0, 2);
 }
 
 .hpcl-quick-card .hpcl-quick-title {
-    -fx-font-size: 14px;
-    -fx-font-weight: bold;
+    -fx-font-size: 13px;
+    -fx-font-weight: normal;
     -fx-text-fill: -hpcl-c2;
 }
 
@@ -574,8 +567,8 @@
 
 /* Section headings used on the PCL home page */
 .hpcl-section-title {
-    -fx-font-size: 14px;
-    -fx-font-weight: bold;
+    -fx-font-size: 13px;
+    -fx-font-weight: normal;
     -fx-text-fill: -hpcl-ink-2;
     -fx-padding: 4 0 2 0;
 }
@@ -599,9 +592,8 @@
 
 .jfx-button-raised, .jfx-button-raised * {
     -fx-text-fill: white;
-    -fx-font-family: "Noto Sans CJK SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", "PingFang SC", sans-serif;
     -fx-font-size: 13px;
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
 }
 
 .jfx-button-raised .jfx-rippler { -jfx-rippler-fill: rgba(255, 255, 255, 0.45); }
@@ -619,7 +611,7 @@
 
 .jfx-button-border, .jfx-button-border * {
     -fx-text-fill: -hpcl-ink;
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
 }
 
 .jfx-button-border:hover {
@@ -697,9 +689,8 @@
 .launch-pane > .jfx-button,
 .launch-pane > .jfx-button * {
     -fx-text-fill: white;
-    -fx-font-family: "Noto Sans CJK SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", "PingFang SC", sans-serif;
-    -fx-font-size: 16px;
-    -fx-font-weight: bold;
+    -fx-font-size: 14px;
+    -fx-font-weight: normal;
 }
 
 .launch-pane .svg { -fx-fill: white; }
@@ -751,7 +742,6 @@
 .tooltip {
     -fx-background-color: #FFFFFF;
     -fx-text-fill: -hpcl-ink;
-    -fx-font-family: "Noto Sans CJK SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", "PingFang SC", sans-serif;
     -fx-font-size: 12px;
     -fx-effect: dropshadow(gaussian, rgba(52, 61, 74, 0.28), 8, 0.2, 0, 2);
 }
@@ -770,7 +760,7 @@
 .menu-item:focused > .graphic-container > .label { -fx-text-fill: -hpcl-c2; }
 .menu-item:hover, .menu-item:focused { -fx-background-color: -hpcl-c7; }
 
-code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu Sans Mono", monospace; }
+code, .monospace { -fx-font-family: "Monospaced"; }
 
 /* ------------------------------------------------------------------ *
  * Dialogs & floating layers                                           *
@@ -801,12 +791,12 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 
 .jfx-layout-heading {
     -fx-background-color: transparent;
-    -fx-font-size: 17px;
-    -fx-font-weight: bold;
+    -fx-font-size: 15px;
+    -fx-font-weight: normal;
     -fx-text-fill: -hpcl-c2;
 }
 
-.dialog-accept { -fx-text-fill: -hpcl-c2; -fx-font-weight: bold; }
+.dialog-accept { -fx-text-fill: -hpcl-c2; -fx-font-weight: normal; }
 .dialog-cancel { -fx-text-fill: -hpcl-ink-2; }
 
 /* Snackbar / toast */
@@ -884,7 +874,7 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-effect: dropshadow(gaussian, rgba(11, 91, 203, 0.80), 20, 0.2, 0, 4);
 }
 .jfx-layout-heading {
-    -fx-font-size: 23px;
+    -fx-font-size: 19px;
     -fx-text-fill: -hpcl-c2;
     -fx-border-color: transparent transparent -hpcl-c2 transparent;
     -fx-border-width: 0 0 2 0;
@@ -892,13 +882,13 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 }
 .jfx-dialog-layout .jfx-layout-heading .label,
 .task-executor-dialog-layout .jfx-layout-heading .label {
-    -fx-font-size: 23px;
+    -fx-font-size: 19px;
     -fx-text-fill: -hpcl-c2;
 }
 .jfx-layout-body .label, .jfx-layout-body .text,
 .jfx-dialog-layout .jfx-layout-body .label,
 .task-executor-dialog-layout .text {
-    -fx-font-size: 15px;
+    -fx-font-size: 14px;
     -fx-text-fill: #5C5C5C;
     -fx-fill: #5C5C5C;
 }
@@ -940,7 +930,6 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 .hpcl-toast-text {
     -fx-text-fill: #FFFFFF;
     -fx-font-size: 13px;
-    -fx-font-family: "Noto Sans CJK SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", "PingFang SC", sans-serif;
 }
 
 /* Controls/MyCheckBox.xaml: 18x18 box, radius 3, 1.1px border,
@@ -987,8 +976,7 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 .hpcl-loading { -fx-background-color: transparent; }
 .hpcl-loading-text {
     -fx-text-fill: -hpcl-c1;
-    -fx-font-size: 16px;
-    -fx-font-family: -hpcl-typeface;
+    -fx-font-size: 14px;
 }
 
 /* ------------------------------------------------------------------ *
@@ -1002,14 +990,12 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 }
 .hpcl-launching-title {
     -fx-text-fill: -hpcl-c3;
-    -fx-font-size: 20px;
-    -fx-font-family: -hpcl-typeface;
+    -fx-font-size: 17px;
     /* PCL `SkewTransform AngleX="-3"` applied as a Shear transform in Java. */
 }
 .hpcl-launching-name {
     -fx-text-fill: -hpcl-c3;
-    -fx-font-size: 13.5px;
-    -fx-font-family: -hpcl-typeface;
+    -fx-font-size: 13px;
 }
 /* PCL PanLaunchingInfo: 12.5px muted captions + values. */
 .hpcl-launching-info { -fx-padding: 0; }
@@ -1017,12 +1003,10 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-text-fill: -hpcl-ink-muted;
     -fx-opacity: 0.5;
     -fx-font-size: 12.5px;
-    -fx-font-family: -hpcl-typeface;
 }
 .hpcl-launching-info-value {
     -fx-text-fill: -hpcl-ink;
     -fx-font-size: 12.5px;
-    -fx-font-family: -hpcl-typeface;
 }
 /* PCL PanLaunchingHint: "你知道吗" notched tip card. */
 .hpcl-launching-hint {
@@ -1036,13 +1020,11 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 .hpcl-launching-hint-caption {
     -fx-text-fill: -hpcl-ink-muted;
     -fx-font-size: 12px;
-    -fx-font-family: -hpcl-typeface;
 }
 .hpcl-launching-hint-text {
     -fx-text-fill: -hpcl-ink-2;
     -fx-font-size: 12.5px;
     -fx-text-alignment: center;
-    -fx-font-family: -hpcl-typeface;
 }
 .hpcl-launching-bar { -fx-min-height: 4; -fx-max-height: 4; }
 .hpcl-launching-bar-track {
@@ -1065,8 +1047,7 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-border-radius: 4;
     -fx-background-radius: 4;
     -fx-text-fill: -hpcl-ink;
-    -fx-font-size: 14px;
-    -fx-font-family: -hpcl-typeface;
+    -fx-font-size: 13px;
     -fx-min-height: 35;
     -fx-pref-height: 35;
     -fx-max-width: infinity;
@@ -1095,7 +1076,7 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-padding: 3 9 3 9;
     -fx-text-fill: -hpcl-c2;
     -fx-font-size: 11px;
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
     -fx-font-family: -hpcl-mono-typeface;
     -fx-effect: dropshadow(gaussian, rgba(11, 91, 203, 0.18), 8, 0.15, 0, 2);
 }
@@ -1113,6 +1094,8 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-padding: 0 14 0 12;
 }
 .hpcl-type-badge-active {
+    -fx-border-color: transparent;
+    -fx-border-width: 1;
     -fx-background-color: -hpcl-c3;
 }
 .hpcl-type-badge-idle {
@@ -1122,9 +1105,8 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-border-width: 1;
 }
 .hpcl-type-badge .hpcl-type-badge-text {
-    -fx-font-size: 14px;
-    -fx-font-weight: bold;
-    -fx-font-family: -hpcl-typeface;
+    -fx-font-size: 13px;
+    -fx-font-weight: normal;
 }
 .hpcl-type-badge-active .hpcl-type-badge-text { -fx-text-fill: white; }
 .hpcl-type-badge-idle .hpcl-type-badge-text { -fx-text-fill: -hpcl-c3; }
@@ -1143,14 +1125,12 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 }
 .hpcl-account-name {
     -fx-text-fill: -hpcl-ink;
-    -fx-font-size: 17px;
-    -fx-font-weight: bold;
-    -fx-font-family: -hpcl-typeface;
+    -fx-font-size: 15px;
+    -fx-font-weight: normal;
 }
 .hpcl-account-type {
     -fx-text-fill: -hpcl-ink-muted;
     -fx-font-size: 12px;
-    -fx-font-family: -hpcl-typeface;
 }
 .hpcl-account-login {
     -fx-background-color: #FFFFFF;
@@ -1159,8 +1139,7 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-border-radius: 4;
     -fx-background-radius: 4;
     -fx-text-fill: -hpcl-c2;
-    -fx-font-size: 14px;
-    -fx-font-family: -hpcl-typeface;
+    -fx-font-size: 13px;
     -fx-min-height: 33;
     -fx-pref-height: 33;
     -fx-max-width: infinity;
@@ -1175,8 +1154,7 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-border-radius: 4;
     -fx-background-radius: 4;
     -fx-text-fill: -hpcl-ink;
-    -fx-font-size: 14px;
-    -fx-font-family: -hpcl-typeface;
+    -fx-font-size: 13px;
     -fx-cursor: hand;
 }
 .hpcl-version-select:hover { -fx-border-color: -hpcl-c4; -fx-text-fill: -hpcl-c2; }
@@ -1188,7 +1166,6 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 .hpcl-sided-link-text {
     -fx-text-fill: #8FA3BD;
     -fx-font-size: 12px;
-    -fx-font-family: -hpcl-typeface;
 }
 .hpcl-sided-link:hover .hpcl-sided-link-text { -fx-text-fill: -hpcl-c3; }
 
@@ -1214,11 +1191,11 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 }
 .advanced-list-box .advanced-list-item .title {
     -fx-text-fill: #1B2738;
-    -fx-font-size: 14px;
+    -fx-font-size: 13px;
 }
 .advanced-list-box .advanced-list-item:selected .title {
     -fx-text-fill: #0B5BCB;
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
 }
 .advanced-list-box .advanced-list-item .svg { -fx-fill: #4C607A; }
 .advanced-list-box .advanced-list-item:selected .svg { -fx-fill: #1370F3; }
@@ -1264,7 +1241,7 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-border-radius: 4;
     -fx-background-radius: 4;
     -fx-min-height: 32;
-    -fx-font-size: 13.5px;
+    -fx-font-size: 13px;
     -fx-text-fill: -hpcl-ink;
 }
 .jfx-text-field:focused, .text-field:focused { -fx-border-color: -hpcl-c4; }
@@ -1299,8 +1276,7 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 .hpcl-account-switcher-title {
     -fx-text-fill: -hpcl-c2;
     -fx-font-size: 13px;
-    -fx-font-weight: bold;
-    -fx-font-family: -hpcl-typeface;
+    -fx-font-weight: normal;
 }
 .hpcl-account-switcher-separator { -fx-background-color: #E4EDFA; }
 .hpcl-account-switcher-row {
@@ -1324,19 +1300,17 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 }
 .hpcl-account-switcher-name {
     -fx-text-fill: #1B2738;
-    -fx-font-size: 13.5px;
-    -fx-font-weight: bold;
-    -fx-font-family: -hpcl-typeface;
+    -fx-font-size: 13px;
+    -fx-font-weight: normal;
 }
 .hpcl-account-switcher-type {
     -fx-text-fill: #8FA3BD;
     -fx-font-size: 11px;
-    -fx-font-family: -hpcl-typeface;
 }
 .hpcl-account-switcher-check {
     -fx-text-fill: #1370F3;
-    -fx-font-size: 14px;
-    -fx-font-weight: bold;
+    -fx-font-size: 13px;
+    -fx-font-weight: normal;
 }
 .hpcl-account-switcher-action {
     -fx-padding: 5 8 5 8;
@@ -1348,14 +1322,12 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 .hpcl-account-switcher-action-text {
     -fx-text-fill: #5E7190;
     -fx-font-size: 12.5px;
-    -fx-font-family: -hpcl-typeface;
 }
 .hpcl-account-switcher-action:hover .hpcl-account-switcher-action-text { -fx-text-fill: -hpcl-c3; }
 .hpcl-account-switcher-empty {
     -fx-text-fill: #8FA3BD;
     -fx-font-size: 12.5px;
     -fx-padding: 8 4 8 4;
-    -fx-font-family: -hpcl-typeface;
 }
 
 /* ------------------------------------------------------------------ *
@@ -1389,7 +1361,6 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-text-fill: -hpcl-ink-muted;
     -fx-font-size: 12px;
     -fx-padding: 2 0 6 0;
-    -fx-font-family: -hpcl-typeface;
 }
 
 /* ------------------------------------------------------------------ *
@@ -1412,8 +1383,7 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 }
 .hpcl-task-stat-title {
     -fx-text-fill: -hpcl-c3;
-    -fx-font-size: 14px;
-    -fx-font-family: -hpcl-typeface;
+    -fx-font-size: 13px;
     -fx-padding: 0 0 2 0;
 }
 /* PCL "Split": 2px line fading into the background at both ends. */
@@ -1424,8 +1394,7 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 .hpcl-task-total-percent { -fx-fill: -hpcl-ink; }
 .hpcl-task-stat-value, .hpcl-task-total-percent {
     -fx-text-fill: -hpcl-ink;
-    -fx-font-size: 20px;
-    -fx-font-family: -hpcl-typeface;
+    -fx-font-size: 17px;
     -fx-padding: 2 0 0 0;
 }
 .hpcl-task-content { -fx-background-color: transparent; }
@@ -1434,22 +1403,20 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 .hpcl-task-card-flow { -fx-background-color: transparent; -fx-max-width: 820; }
 .hpcl-task-card { -fx-spacing: 6; -fx-padding: 12 15 13 15; }
 .hpcl-task-card-title {
-    -fx-font-size: 14px;
-    -fx-font-weight: bold;
+    -fx-font-size: 13px;
+    -fx-font-weight: normal;
     -fx-text-fill: -hpcl-c1;
-    -fx-font-family: -hpcl-typeface;
 }
 .hpcl-task-card-percent {
     -fx-fill: -hpcl-c3;
     -fx-font-size: 13px;
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
     -fx-text-fill: -hpcl-c3;
     -fx-font-family: -hpcl-mono-typeface;
 }
 .hpcl-task-status-text {
     -fx-text-fill: -hpcl-c3;
-    -fx-font-family: -hpcl-typeface;
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
     -fx-font-size: 13px;
 }
 .hpcl-task-card-cancel {
@@ -1480,7 +1447,6 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-background-radius: 4;
     -fx-padding: 8 10 8 10;
     -fx-cursor: hand;
-    -fx-font-family: -hpcl-typeface;
 }
 .hpcl-task-rows { -fx-spacing: 0; -fx-padding: 4 0 0 0; }
 .hpcl-task-row { -fx-spacing: 0; }
@@ -1488,14 +1454,13 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 .hpcl-task-glyph-waiting {
     -fx-text-fill: -hpcl-c4;
     -fx-font-size: 13px;
-    -fx-font-weight: bold;
-    -fx-font-family: -hpcl-typeface;
+    -fx-font-weight: normal;
 }
 .hpcl-task-glyph-running {
     -fx-fill: -hpcl-c3;
     -fx-text-fill: -hpcl-c3;
     -fx-font-size: 12px;
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
     -fx-font-family: -hpcl-mono-typeface;
 }
 .hpcl-task-glyph-done, .hpcl-task-glyph-done .svg { -fx-fill: #2EA36B; }
@@ -1503,13 +1468,11 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 .hpcl-task-row-name {
     -fx-text-fill: -hpcl-ink-2;
     -fx-font-size: 13px;
-    -fx-font-family: -hpcl-typeface;
 }
 .hpcl-task-row-summary {
     -fx-text-fill: -hpcl-ink-muted;
     -fx-font-size: 12px;
     -fx-padding: 4 0 0 52;
-    -fx-font-family: -hpcl-typeface;
 }
 /* Empty state: PCL would auto-return home, HPCL keeps an explicit card. */
 .hpcl-task-empty {
@@ -1520,25 +1483,22 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 .hpcl-task-empty-icon, .hpcl-task-empty-icon .svg { -fx-fill: -hpcl-c5; }
 .hpcl-task-empty-title {
     -fx-text-fill: -hpcl-ink;
-    -fx-font-size: 16px;
-    -fx-font-weight: bold;
-    -fx-font-family: -hpcl-typeface;
+    -fx-font-size: 14px;
+    -fx-font-weight: normal;
 }
 .hpcl-task-empty-hint {
     -fx-text-fill: -hpcl-ink-muted;
     -fx-font-size: 12px;
     -fx-text-alignment: center;
-    -fx-font-family: -hpcl-typeface;
 }
 .hpcl-task-empty-button {
     -fx-background-color: -monet-primary;
     -fx-text-fill: -monet-on-primary;
     -fx-font-size: 13px;
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
     -fx-background-radius: 5;
     -fx-padding: 7 18 7 18;
     -fx-cursor: hand;
-    -fx-font-family: -hpcl-typeface;
 }
 .hpcl-task-empty-button:hover {
     -fx-background-color: ladder(-monet-on-primary, derive(-monet-primary, 8%) 0%, derive(-monet-primary, -8%) 100%);
@@ -1574,7 +1534,7 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-max-width: 280;
 }
 /* MyLoading foreground is ColorBrush3 (theme blue). */
-.hpcl-loading-text { -fx-text-fill: -hpcl-c3; -fx-font-size: 16px; -fx-font-family: -hpcl-typeface; }
+.hpcl-loading-text { -fx-text-fill: -hpcl-c3; -fx-font-size: 14px; }
 .hpcl-loading { -fx-background-color: transparent; -fx-cursor: hand; }
 
 /* ================================================================== *
@@ -1610,19 +1570,17 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 .hpcl-hub-nav-item .svg, .hpcl-hub-nav-item .svg-container .svg { -fx-fill: -hpcl-c3; }
 .hpcl-hub-nav-item .hpcl-hub-nav-text {
     -fx-text-fill: -hpcl-ink;
-    -fx-font-size: 13.5px;
-    -fx-font-family: -hpcl-typeface;
+    -fx-font-size: 13px;
 }
 .hpcl-hub-nav-item.hpcl-hub-nav-active .hpcl-hub-nav-text {
     -fx-text-fill: -hpcl-c2;
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
 }
 .hpcl-hub-section-label {
     -fx-text-fill: -hpcl-ink-muted;
     -fx-font-size: 12px;
     -fx-opacity: 0.6;
     -fx-padding: 14 0 6 12;
-    -fx-font-family: -hpcl-typeface;
 }
 .hpcl-hub-scroll { -fx-background-color: transparent; -fx-padding: 0; -fx-fit-to-width: true; }
 .hpcl-hub-scroll > .viewport { -fx-background-color: transparent; }
@@ -1632,27 +1590,23 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-background-color: transparent;
 }
 .hpcl-hub-card-title {
-    -fx-font-size: 14px;
-    -fx-font-weight: bold;
+    -fx-font-size: 13px;
+    -fx-font-weight: normal;
     -fx-text-fill: -hpcl-c1;
-    -fx-font-family: -hpcl-typeface;
 }
 .hpcl-hub-text {
     -fx-font-size: 13px;
     -fx-text-fill: -hpcl-ink-2;
-    -fx-font-family: -hpcl-typeface;
 }
 .hpcl-hub-muted {
     -fx-font-size: 12px;
     -fx-text-fill: -hpcl-ink-muted;
-    -fx-font-family: -hpcl-typeface;
 }
 .hpcl-hub-link {
     -fx-text-fill: -hpcl-c2;
     -fx-font-size: 13px;
     -fx-underline: true;
     -fx-cursor: hand;
-    -fx-font-family: -hpcl-typeface;
 }
 .hpcl-hub-badge {
     -fx-background-color: -hpcl-c6;
@@ -1660,13 +1614,11 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-background-radius: 10;
     -fx-padding: 2 9 2 9;
     -fx-font-size: 11px;
-    -fx-font-weight: bold;
-    -fx-font-family: -hpcl-typeface;
+    -fx-font-weight: normal;
 }
 .hpcl-hub-stat-value {
-    -fx-font-size: 20px;
+    -fx-font-size: 17px;
     -fx-text-fill: -hpcl-c2;
-    -fx-font-family: -hpcl-typeface;
 }
 .hpcl-hub-divider {
     -fx-background-color: -hpcl-c6;
@@ -1700,7 +1652,6 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-border-width: 1;
     -fx-padding: 7 10 7 10;
     -fx-font-size: 13px;
-    -fx-font-family: -hpcl-typeface;
     -fx-text-fill: -hpcl-ink;
     -fx-prompt-text-fill: -hpcl-ink-muted;
 }
@@ -1708,14 +1659,12 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 .hpcl-hub-search-hint {
     -fx-text-fill: -hpcl-ink-muted;
     -fx-font-size: 13px;
-    -fx-font-family: -hpcl-typeface;
 }
 .hpcl-hub-help-list { -fx-padding: 4 0 0 0; }
 .hpcl-hub-answer {
     -fx-padding: 2 8 10 42;
     -fx-text-fill: -hpcl-ink-2;
     -fx-font-size: 12.5px;
-    -fx-font-family: -hpcl-typeface;
 }
 
 /* PCL2 PageSelectRight version cards */
@@ -1728,10 +1677,9 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 }
 .hpcl-version-icon, .hpcl-version-icon .svg { -fx-fill: -hpcl-c3; }
 .hpcl-version-name {
-    -fx-font-size: 14px;
-    -fx-font-weight: bold;
+    -fx-font-size: 13px;
+    -fx-font-weight: normal;
     -fx-text-fill: -hpcl-ink;
-    -fx-font-family: -hpcl-typeface;
 }
 
 /* ================================================================== *
@@ -1771,7 +1719,7 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
    slightly above centre and pins LabVersion (11px grey) near the bottom. */
 .launch-pane > .jfx-button .hpcl-launch-graphic { -fx-padding: 0 0 6 0; }
 .launch-pane > .jfx-button .hpcl-launch-title {
-    -fx-font-size: 17px; -fx-font-weight: bold; -fx-text-fill: white;
+    -fx-font-size: 15px; -fx-font-weight: normal; -fx-text-fill: white;
 }
 .launch-pane > .jfx-button .hpcl-launch-version {
     -fx-font-size: 11px; -fx-font-weight: normal;
@@ -1795,7 +1743,6 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-font-size: 12px;
     -fx-opacity: 0.6;
     -fx-padding: 20 5 4 13;
-    -fx-font-family: -hpcl-typeface;
 }
 
 
@@ -1813,8 +1760,8 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 .hpcl-install-name-card { -fx-background-radius: 5; }
 .hpcl-install-name-caption {
     -fx-text-fill: -hpcl-ink;
-    -fx-font-size: 14px;
-    -fx-font-weight: bold;
+    -fx-font-size: 13px;
+    -fx-font-weight: normal;
 }
 /* BtnStart: centred blue pill with a download glyph. */
 .jfx-button.hpcl-download-start-button {
@@ -1824,8 +1771,8 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-background-color: -hpcl-button-gradient;
     -fx-background-radius: 12;
     -fx-text-fill: white;
-    -fx-font-size: 15px;
-    -fx-font-weight: bold;
+    -fx-font-size: 14px;
+    -fx-font-weight: normal;
     -fx-cursor: hand;
     -fx-effect: dropshadow(gaussian, rgba(11, 91, 203, 0.34), 10, 0.22, 0, 3);
 }
@@ -1947,7 +1894,7 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-border-color: transparent transparent -hpcl-c5 transparent;
     -fx-border-width: 0 0 1 0;
     -fx-padding: 6 4 6 4;
-    -fx-font-size: 14px;
+    -fx-font-size: 13px;
     -fx-text-fill: -hpcl-ink;
     -fx-prompt-text-fill: -hpcl-ink-muted;
 }
@@ -1986,7 +1933,7 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
 
 /* PageLaunchRight.xaml PanLog: a compact read-only MyTextBox. */
 .hpcl-launch-log-text {
-    -fx-font-family: "Consolas", "Cascadia Mono", "Noto Sans Mono CJK SC", monospace;
+    -fx-font-family: "Monospaced";
     -fx-font-size: 11.5px;
     -fx-line-spacing: 3px;
     -fx-text-fill: -hpcl-ink-2;
@@ -2046,3 +1993,8 @@ code, .monospace { -fx-font-family: "Noto Sans Mono CJK SC", "Consolas", "DejaVu
     -fx-background-color: -monet-surface-container;
 }
 .hpcl-themed-message .dialog-cancel .jfx-rippler { -jfx-rippler-fill: -monet-primary-transparent-50; }
+
+/* Preserve the scroll gutter when the pointer leaves a navigation rail. */
+.hpcl-fixed-scroll > .scroll-bar:vertical { -fx-opacity: 0; }
+.hpcl-fixed-scroll:hover > .scroll-bar:vertical,
+.hpcl-fixed-scroll:focused > .scroll-bar:vertical { -fx-opacity: 1; }

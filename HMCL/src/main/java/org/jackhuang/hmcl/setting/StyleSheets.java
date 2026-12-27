@@ -135,6 +135,13 @@ public final class StyleSheets {
 
         builder.append('}');
 
+        // JavaFX text smoothing is a Text property. Keep the configured override
+        // and use grayscale at fractional/high DPI to avoid colored edges.
+        String smoothing = SettingsManager.userSettings().fontAntiAliasingProperty().get();
+        if ("gray".equalsIgnoreCase(smoothing) || "lcd".equalsIgnoreCase(smoothing))
+            builder.append(".text { -fx-font-smoothing-type: ").append(smoothing.toLowerCase(Locale.ROOT)).append("; }");
+        else if (javafx.stage.Screen.getPrimary().getOutputScaleX() > 1)
+            builder.append(".text { -fx-font-smoothing-type: gray; }");
         return toStyleSheetUri(builder.toString(), defaultCss);
     }
 

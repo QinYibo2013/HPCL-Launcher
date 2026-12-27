@@ -87,6 +87,10 @@ public class LauncherSettingsPage extends DecoratorAnimatedPage implements Decor
         tab.onPageHidden();
     }
 
+    public void selectGameTab() {
+        tab.select(gameTab, false);
+    }
+
     public void showGameSettings(HMCLGameRepository repository) {
         gameTab.getNode().loadInstance(repository, null);
         tab.select(gameTab, false);

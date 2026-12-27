@@ -253,8 +253,13 @@ public final class GameSettingsPage<S extends GameSettings> extends StackPane
                     }
 
                     options.add(javaCustomOption);
-                    javaItem.setChoices(options);
-                    initializeSelectedJava();
+                    updatingSelectedJava = true;
+                    try {
+                        javaItem.setChoices(options);
+                    } finally {
+                        updatingSelectedJava = false;
+                    }
+                    initJavaSubtitle();
                 }));
             }
             currentSetting.addListener((o, oldSetting, newSetting) -> {
@@ -968,7 +973,6 @@ public final class GameSettingsPage<S extends GameSettings> extends StackPane
                 updatingJavaSetting = false;
             }
 
-            initializeSelectedJava();
             initJavaSubtitle();
             refresh.invalidated(setting);
             event.consume();
@@ -1037,7 +1041,6 @@ public final class GameSettingsPage<S extends GameSettings> extends StackPane
                 updatingJavaSetting = false;
             }
 
-            initializeSelectedJava();
             initJavaSubtitle();
             refresh.invalidated(property);
             event.consume();
@@ -2747,80 +2750,93 @@ public final class GameSettingsPage<S extends GameSettings> extends StackPane
                 javaAutoDeterminedOption.setSelected(true);
                 break;
             default:
-                RadioChoiceList.Choice<@Nullable Pair<@Nullable JavaVersionType, @Nullable JavaRuntime>> choice = null;
-                if (JavaManager.isInitialized()) {
-                    try {
-                        JavaRuntime java = resolveEffectiveSetting(setting).getJava(null, null);
-                        if (java != null) {
-                            for (var candidate : javaItem.getChoices()) {
-                                var value = candidate.getValue();
-                                if (value != null && value.getValue() != null && java.getBinary().equals(value.getValue().getBinary())) {
-                                    choice = candidate;
-                                    break;
-                                }
-                            }
-                        }
-                    } catch (InterruptedException ignored) {
-                    }
-                }
-
-                if (choice != null) {
-                    choice.setSelected(true);
-                } else {
-                    javaItem.clearSelection();
-                }
+                // Canonicalizing a detected binary can touch a sleeping or remote drive.
+                // The preview worker resolves the choice and description together.
                 break;
         }
         updatingSelectedJava = false;
     }
 
-    private void initJavaSubtitle() {
-        S setting = currentSetting.get();
+    private long previewGeneration;
+    private java.util.concurrent.CompletableFuture<JavaRuntime> preview;
 
-        if (setting == null || gameDirectory == null)
-            return;
+    private void initJavaSubtitle() {
+        long generation = ++previewGeneration;
+        if (preview != null) {
+            preview.cancel(false);
+            preview = null;
+        }
+        S setting = currentSetting.get();
+        if (setting == null || gameDirectory == null || updatingJavaSetting) return;
         initializeSelectedJava();
 
-        JavaVersionType javaVersionType = setting.javaTypeProperty().getValue();
-        GameSettings.Effective effectiveSetting = this.instanceId != null && repository != null ? repository.getEffectiveGameSettings(this.instanceId) : null;
-        JavaVersionType effectiveJavaVersionType = effectiveSetting != null ? effectiveSetting.getInheritable(GameSettings::javaTypeProperty) : javaVersionType;
-        boolean autoSelected = effectiveJavaVersionType == JavaVersionType.AUTO || effectiveJavaVersionType == JavaVersionType.VERSION;
-
-        if (instanceId == null && autoSelected) {
+        // Snapshot JavaFX properties here. Resolve paths, versions and JVMs off-thread.
+        var repo = repository;
+        var id = instanceId;
+        var gameVersion = currentGameVersionNumber.get();
+        var effective = id != null && repo != null ? repo.getEffectiveGameSettings(id) : resolveEffectiveSetting(setting);
+        var type = effective.getInheritable(GameSettings::javaTypeProperty);
+        boolean automatic = type == JavaVersionType.AUTO || type == JavaVersionType.VERSION;
+        if (id == null && automatic) {
             javaSublist.setDescription(i18n("settings.game.java_directory.auto"));
             return;
         }
-
-        var selectedJava = javaItem.getSelectedValue();
-        if (selectedJava != null && selectedJava.getValue() != null) {
-            javaSublist.setDescription(selectedJava.getValue().getBinary().toString());
-            return;
-        }
-
-        if (JavaManager.isInitialized()) {
-            GameVersionNumber gameVersionNumber = this.currentGameVersionNumber.get();
-            Version version;
-            if (this.instanceId == null) {
-                version = null;
-            } else {
-                version = repository != null ? repository.getResolvedVersion(this.instanceId) : null;
-            }
-
-            try {
-                JavaRuntime java = effectiveSetting != null
-                        ? effectiveSetting.getJava(gameVersionNumber, version)
-                        : resolveEffectiveSetting(setting).getJava(gameVersionNumber, version);
-                if (java != null) {
-                    javaSublist.setDescription(java.getBinary().toString());
-                } else {
-                    javaSublist.setDescription(autoSelected ? i18n("settings.game.java_directory.auto.not_found") : i18n("settings.game.java_directory.invalid"));
-                }
-                return;
-            } catch (InterruptedException ignored) {
-            }
-        }
-
         javaSublist.setDescription("");
+        if (!JavaManager.isInitialized()) return;
+        String path = effective.getInheritable(GameSettings::customJavaPathProperty);
+        String versionText = effective.getInheritable(GameSettings::customJavaVersionProperty);
+        var detected = effective.getInheritable(GameSettings::detectedJavaProperty);
+
+        preview = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+            try {
+                if (type == JavaVersionType.CUSTOM)
+                    return JavaManager.getJava(java.nio.file.Path.of(path));
+                if (type == JavaVersionType.DETECTED && detected != null && !detected.version().isBlank()) {
+                    JavaRuntime first = null;
+                    for (var candidate : JavaManager.getAllJava()) {
+                        if (!candidate.getVersion().equals(detected.version())) continue;
+                        if (first == null) first = candidate;
+                        if (!detected.pathHash().isBlank() && detected.pathHash().equals(
+                                GameSettings.DetectedJava.hashExistingPath(candidate.getBinary()))) return candidate;
+                    }
+                    return first;
+                }
+                Version version = id != null && repo != null ? repo.getResolvedVersion(id) : null;
+                if (type == JavaVersionType.VERSION && versionText != null && !versionText.isBlank()) {
+                    int major = Integer.parseInt(versionText);
+                    return JavaManager.findSuitableJava(JavaManager.getAllJava().stream()
+                            .filter(candidate -> candidate.getParsedVersion() == major).toList(), gameVersion, version);
+                }
+                return JavaManager.findSuitableJava(gameVersion, version);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return null;
+            } catch (java.io.IOException | IllegalArgumentException invalid) {
+                return null;
+            }
+        });
+        preview.whenCompleteAsync((runtime, error) -> {
+            if (generation != previewGeneration || currentSetting.get() != setting) return;
+            preview = null;
+            if (type == JavaVersionType.DETECTED) {
+                updatingSelectedJava = true;
+                try {
+                    javaItem.clearSelection();
+                    if (runtime != null) for (var candidate : javaItem.getChoices()) {
+                        var value = candidate.getValue();
+                        if (value != null && value.getValue() != null
+                                && runtime.getBinary().equals(value.getValue().getBinary())) {
+                            candidate.setSelected(true);
+                            break;
+                        }
+                    }
+                } finally {
+                    updatingSelectedJava = false;
+                }
+            }
+            javaSublist.setDescription(runtime != null ? runtime.getBinary().toString()
+                    : i18n(automatic ? "settings.game.java_directory.auto.not_found" : "settings.game.java_directory.invalid"));
+        }, javafx.application.Platform::runLater);
     }
 
     private void onExploreIcon() {

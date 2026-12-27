@@ -24,7 +24,6 @@ import javafx.animation.KeyFrame;
 import javafx.animation.KeyValue;
 import javafx.animation.PauseTransition;
 import javafx.animation.Timeline;
-import javafx.animation.Transition;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -33,7 +32,6 @@ import javafx.scene.Parent;
 import javafx.scene.control.Label;
 import javafx.scene.text.Text;
 import javafx.scene.transform.Scale;
-import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -223,12 +221,12 @@ public final class PCLTheme {
     public static final Interpolator IN_WEAK = inFluent(2);
     public static final Interpolator IN_MIDDLE = inFluent(3);
     public static final Interpolator IN_STRONG = inFluent(4);
-    public static final Interpolator BACK_WEAK = outBack(2);
-    public static final Interpolator BACK_MIDDLE = outBack(3);
-    public static final Interpolator BACK_STRONG = outBack(4);
-    public static final Interpolator IN_BACK_WEAK = inBack(2);
-    public static final Interpolator ELASTIC_WEAK = outElastic(2);
-    public static final Interpolator IN_ELASTIC_WEAK = inElastic(2);
+    public static final Interpolator BACK_WEAK = outFluent(2);
+    public static final Interpolator BACK_MIDDLE = outFluent(3);
+    public static final Interpolator BACK_STRONG = outFluent(4);
+    public static final Interpolator IN_BACK_WEAK = inFluent(2);
+    public static final Interpolator ELASTIC_WEAK = outFluent(2);
+    public static final Interpolator IN_ELASTIC_WEAK = inFluent(2);
     public static final Interpolator INOUT_WEAK = inoutFluent(2);
     public static final Interpolator INOUT_MIDDLE = inoutFluent(3);
     /// PCL `AniEaseInoutFluent(AniEasePower.Strong, 0.3)` for MyExtraButton.Ribble.
@@ -367,30 +365,37 @@ public final class PCLTheme {
             innerBox.setMouseTransparent(true);
         }
 
-        /// Highlights the navigation entry at `index`, or none when negative.
-        /// A single short ease follows the selection. Always settle a previous selection first.
-        public void setActive(int index) {
-            if (index == lastActive) return;
-            for (int i = 0; i < items.size(); i++) {
-                JFXButton item = items.get(i);
-                setNavActive(item, i == index);
-                Node graphic = item.getGraphic();
-                if (graphic.getProperties().remove("hpcl.nav.anim") instanceof Timeline old) {
-                    old.stop();
-                    graphic.setTranslateX(0);
-                    graphic.setOpacity(1);
-                }
-                if (i == index && !showingInner && AnimationUtils.isAnimationEnabled()) {
-                    graphic.setTranslateX(-3);
-                    graphic.setOpacity(0.8);
-                    Timeline anim = new Timeline(new KeyFrame(Duration.millis(140),
-                            new KeyValue(graphic.translateXProperty(), 0, OUT_WEAK),
-                            new KeyValue(graphic.opacityProperty(), 1, OUT_WEAK)));
-                    graphic.getProperties().put("hpcl.nav.anim", anim);
-                    anim.setOnFinished(e -> graphic.getProperties().remove("hpcl.nav.anim", anim));
-                    anim.play();
-                }
+        private long navigation;
+        private final boolean[] visited = {true, false, false, false, false};
+
+        // Paint the selected pill before an uncached page constructs its controls.
+        // Only the last requested page can replace the current view.
+        private void choose(int index, Runnable action) {
+            setActive(index);
+            long ticket = navigation;
+            if (visited[index] || getScene() == null) {
+                action.run();
+                return;
             }
+            var scene = getScene();
+            scene.addPostLayoutPulseListener(new Runnable() {
+                @Override public void run() {
+                    scene.removePostLayoutPulseListener(this);
+                    javafx.application.Platform.runLater(() -> {
+                        if (ticket != navigation || getScene() != scene || showingInner) return;
+                        action.run();
+                        visited[index] = true;
+                    });
+                }
+            });
+            javafx.application.Platform.requestNextPulse();
+        }
+
+        public void setActive(int index) {
+            navigation++;
+            if (index == lastActive) return;
+            if (lastActive >= 0) setNavActive(items.get(lastActive), false);
+            if (index >= 0) setNavActive(items.get(index), true);
             lastActive = index;
         }
 
@@ -428,7 +433,7 @@ public final class PCLTheme {
                 return;
             }
             innerBox.setOpacity(0);
-            innerBox.setTranslateX(-3);
+            innerBox.setTranslateX(0);
             switchAnim = new Timeline(new KeyFrame(Duration.millis(150),
                     new KeyValue(navLayer.opacityProperty(), 0, OUT_WEAK),
                     new KeyValue(innerBox.opacityProperty(), 1, OUT_WEAK),
@@ -548,6 +553,11 @@ public final class PCLTheme {
 
         GlobalTopBar bar = new GlobalTopBar(navLayer, innerBox, logoBox, innerTitle);
         bar.items.addAll(List.of(launchItem, downloadItem, linkItem, settingsItem, moreItem));
+        List<Runnable> actions = List.of(launch, download, link, settings, more);
+        for (int i = 0; i < actions.size(); i++) {
+            int index = i;
+            bar.items.get(i).setOnAction(e -> bar.choose(index, actions.get(index)));
+        }
         bar.getChildren().setAll(titleTexture, base, navLayer);
         bar.setActive(0);
         return bar;
@@ -587,6 +597,7 @@ public final class PCLTheme {
     /// PCL `RadioLoginType_Change`: refresh the selected login-type chip as
     /// soon as the active account changes, instead of only at startup.
     public static void setTypeBadgeActive(HBox badge, boolean active) {
+        if (badge.getStyleClass().contains(active ? "hpcl-type-badge-active" : "hpcl-type-badge-idle")) return;
         badge.getStyleClass().removeAll("hpcl-type-badge-active", "hpcl-type-badge-idle");
         badge.getStyleClass().add(active ? "hpcl-type-badge-active" : "hpcl-type-badge-idle");
     }
@@ -654,7 +665,7 @@ public final class PCLTheme {
         return card;
     }
 
-    /// Creates the bold 13px card heading used by PCL's `MyCard`.
+    /// Creates the regular 13px card heading used by PCL's `MyCard`.
     public static Label createCardTitle(String text) {
         Label label = new Label(text);
         label.getStyleClass().add(CARD_TITLE);
@@ -767,124 +778,32 @@ public final class PCLTheme {
     /// CSS-driven hover colours and dark-mode theme intact.
     public static void attachListItemArrowReveal(Node item, Node arrow) {
         arrow.setOpacity(0.45);
-        arrow.setTranslateX(-3);
-        Runnable cancel = () -> {
-            Object running = arrow.getProperties().get("hpcl.arrow.anim");
-            if (running instanceof Timeline t) t.stop();
-        };
-        item.addEventHandler(MouseEvent.MOUSE_ENTERED, e -> {
-            cancel.run();
-            if (!AnimationUtils.isAnimationEnabled()) {
-                arrow.setOpacity(1);
-                arrow.setTranslateX(0);
-                return;
-            }
-            Timeline t = new Timeline(
-                    new KeyFrame(Duration.millis(36),
-                            new KeyValue(arrow.opacityProperty(), arrow.getOpacity()),
-                            new KeyValue(arrow.translateXProperty(), arrow.getTranslateX())),
-                    new KeyFrame(Duration.millis(120),
-                            new KeyValue(arrow.opacityProperty(), 1, OUT_MIDDLE),
-                            new KeyValue(arrow.translateXProperty(), 0, OUT_MIDDLE)));
-            arrow.getProperties().put("hpcl.arrow.anim", t);
-            t.play();
-        });
-        item.addEventHandler(MouseEvent.MOUSE_EXITED, e -> {
-            cancel.run();
-            if (!AnimationUtils.isAnimationEnabled()) {
-                arrow.setOpacity(0.45);
-                arrow.setTranslateX(-3);
-                return;
-            }
-            Timeline t = new Timeline(
-                    new KeyFrame(Duration.ZERO,
-                            new KeyValue(arrow.opacityProperty(), arrow.getOpacity()),
-                            new KeyValue(arrow.translateXProperty(), arrow.getTranslateX())),
-                    new KeyFrame(Duration.millis(72),
-                            new KeyValue(arrow.opacityProperty(), 0.45, OUT_MIDDLE),
-                            new KeyValue(arrow.translateXProperty(), -3, OUT_MIDDLE)));
-            arrow.getProperties().put("hpcl.arrow.anim", t);
-            t.play();
-        });
+        item.hoverProperty().addListener((o, old, over) -> fade(arrow, over ? 1 : 0.45, 90, null));
     }
 
-    // endregion
-
-    // region Animations
-
-    /// Plays PCL's staggered card entrance: fade 100ms, slide 250ms,
-    /// settle at 350ms. Cap the stagger so long lists remain responsive.
-    public static void playEntrance(List<? extends Node> nodes) {
-        if (!AnimationUtils.isAnimationEnabled()) {
-            for (Node node : nodes) {
-                node.setOpacity(1);
-                node.setTranslateY(0);
-                node.setScaleX(1);
-                node.setScaleY(1);
-            }
+    private static void fade(Node node, double target, int millis, Runnable done) {
+        double start = node.getOpacity();
+        if (node.getProperties().remove("hpcl.fade") instanceof Animation previous) previous.stop();
+        node.setOpacity(start);
+        if (!AnimationUtils.isAnimationEnabled() || node.getScene() == null || start == target) {
+            node.setOpacity(target);
+            if (done != null) done.run();
             return;
         }
-
-        long now = System.currentTimeMillis();
-        for (int i = 0; i < nodes.size(); i++) {
-            Node node = nodes.get(i);
-            // Several PCL entry paths can target the same card in one pulse
-            // (page navigation + a page's own stagger). Stop any animation
-            // still writing to this node first, otherwise two Transitions
-            // fight over opacity/translateY and leave the card half-faded
-            // after rapid page switches.
-            Object running = node.getProperties().get("hpcl.enter.animation");
-            if (running instanceof Animation a) {
-                a.stop();
-                node.getProperties().remove("hpcl.enter.animation");
-            }
-            Object last = node.getProperties().get("hpcl.enter.at");
-            if (last instanceof Long t && now - t < 600) {
-                node.setOpacity(1);
-                node.setTranslateY(0);
-                continue;
-            }
-            node.getProperties().put("hpcl.enter.at", now);
-            int delay = Math.min(i, 6) * ENTER_STAGGER;
-            node.setOpacity(0);
-            node.setTranslateY(-16);
-            // MyPageRight.TriggerEnterAnimation starts three AniData entries
-            // in parallel at the same Delay: a 100ms opacity fade, a 250ms
-            // relative +5px slide (AniEaseOutFluent) and a 350ms relative
-            // +11px slide (AniEaseOutBack). The two slides add to +16px, so
-            // the control lands exactly at y=0 at 350ms.
-            StaggeredEntrance entrance = new StaggeredEntrance(node, delay);
-            node.getProperties().put("hpcl.enter.animation", entrance);
-            entrance.play();
-        }
+        Timeline anim = new Timeline(new KeyFrame(Duration.millis(millis),
+                new KeyValue(node.opacityProperty(), target, OUT_WEAK)));
+        node.getProperties().put("hpcl.fade", anim);
+        anim.setOnFinished(e -> {
+            node.getProperties().remove("hpcl.fade", anim);
+            if (done != null) done.run();
+        });
+        anim.play();
     }
 
-    /// Runs PCL's three parallel entrance curves on one control. A Timeline
-    /// cannot own two KeyValues for the same property without them fighting,
-    /// so the offsets are summed per frame instead.
-    private static final class StaggeredEntrance extends Transition {
-        private final Node node;
-        private final double total;
-
-        StaggeredEntrance(Node node, double delay) {
-            this.node = node;
-            this.total = 350;
-            setDelay(Duration.millis(delay));
-            setCycleDuration(Duration.millis(total));
-            setInterpolator(Interpolator.LINEAR);
-        }
-
-        @Override
-        protected void interpolate(double fraction) {
-            double local = fraction * total;
-            node.setOpacity(OUT_WEAK.interpolate(0.0, 1.0, clamp01(local / 100)));
-            double fluent = OUT_MIDDLE.interpolate(0.0, 1.0, clamp01(local / 250));
-            double back = BACK_MIDDLE.interpolate(0.0, 1.0, clamp01(local / 350));
-            node.setTranslateY(-16 + 5 * fluent + 11 * back);
-        }
-
-        private static double clamp01(double value) {
-            return value < 0 ? 0 : (value > 1 ? 1 : value);
+    public static void playEntrance(List<? extends Node> nodes) {
+        for (Node node : nodes) {
+            if (node.getOpacity() == 1 && node.getScene() != null) node.setOpacity(0.78);
+            fade(node, 1, 95, null);
         }
     }
 
@@ -945,26 +864,7 @@ public final class PCLTheme {
 
     /// Plays PCL's staggered card exit: 70ms fade and -6px slide, 15ms stagger.
     public static void playExit(List<? extends Node> nodes) {
-        if (!AnimationUtils.isAnimationEnabled()) {
-            for (Node node : nodes) {
-                node.setOpacity(0);
-            }
-            return;
-        }
-
-        for (int i = 0; i < nodes.size(); i++) {
-            Node node = nodes.get(i);
-            int delay = i * EXIT_STAGGER;
-            Timeline timeline = new Timeline(
-                    new KeyFrame(Duration.millis(delay),
-                            new KeyValue(node.opacityProperty(), 1, OUT_WEAK),
-                            new KeyValue(node.translateYProperty(), 0, OUT_WEAK)),
-                    new KeyFrame(Duration.millis(delay + 70),
-                            new KeyValue(node.opacityProperty(), 0, OUT_WEAK),
-                            new KeyValue(node.translateYProperty(), -6, OUT_WEAK))
-            );
-            timeline.play();
-        }
+        for (Node node : nodes) fade(node, 0, 80, null);
     }
 
     /// Creates PCL's two-segment launch-progress bar (`PageLaunchLeft.xaml`,
@@ -1060,48 +960,17 @@ public final class PCLTheme {
         if (subLabel != null && sub instanceof String s) subLabel.setText(s);
     }
 
-    /// Attaches PCL list-item feedback (`MyListItem.xaml.vb` `RefreshColor`):
-    /// `Time = 120` on hover/press and `Time = 180` on leave, a 0.98 press
-    /// scale over `Time*0.9 = 108ms`, a `Time*1.2 = 144ms` release, and a
-    /// `Time*3 = 540ms` idle settle, all with `AniEaseOutFluent`.
-    /// The matching background colours (ColorBrush7 / 6 / Bg1) are in hpcl.css.
+    // CSS handles hover and ripples. Keep hit targets and text bounds constant.
     public static void attachListItemFeedback(Node item) {
-        item.addEventHandler(MouseEvent.MOUSE_ENTERED, e -> animateScale(item, 1.0, 144, OUT_MIDDLE));
-        item.addEventHandler(MouseEvent.MOUSE_PRESSED, e -> animateScale(item, 0.98, 108, OUT_MIDDLE));
-        item.addEventHandler(MouseEvent.MOUSE_RELEASED, e -> animateScale(item, 1.0, 144, OUT_MIDDLE));
-        item.addEventHandler(MouseEvent.MOUSE_EXITED, e -> animateScale(item, 1.0, 540, OUT_MIDDLE));
+        attachButtonHover(item);
     }
 
-    /// Attaches PCL button feedback: 300ms enter scale, 800ms leave scale,
-    /// 80ms press to 0.955 and 700ms release (`MyButton.xaml.vb`).
     public static void attachButtonHover(Node node) {
-        node.addEventHandler(MouseEvent.MOUSE_ENTERED, e -> animateScale(node, 1.0, 300, OUT_MIDDLE));
-        node.addEventHandler(MouseEvent.MOUSE_EXITED, e -> animateScale(node, 1.0, 800, OUT_STRONG));
-        node.addEventHandler(MouseEvent.MOUSE_PRESSED, e -> animateScale(node, 0.955, 80, OUT_EXTRA_STRONG));
-        node.addEventHandler(MouseEvent.MOUSE_RELEASED, e -> animateScale(node, 1.0, 700, OUT_MIDDLE));
+        if (node == null || node.getProperties().putIfAbsent("hpcl.press", true) != null) return;
+        node.pressedProperty().addListener((obs, old, pressed) -> {
+            if (!node.opacityProperty().isBound()) fade(node, pressed ? 0.88 : 1, 75, null);
+        });
     }
-
-    private static void animateScale(Node node, double target, int millis, Interpolator interpolator) {
-        if (!AnimationUtils.isAnimationEnabled()) {
-            node.setScaleX(target);
-            node.setScaleY(target);
-            return;
-        }
-        Animation previous = node.getProperties().get("hpcl.scale.animation") instanceof Animation
-                ? (Animation) node.getProperties().get("hpcl.scale.animation") : null;
-        if (previous != null) {
-            previous.stop();
-        }
-        Timeline timeline = new Timeline(new KeyFrame(Duration.millis(millis),
-                new KeyValue(node.scaleXProperty(), target, interpolator),
-                new KeyValue(node.scaleYProperty(), target, interpolator)));
-        node.getProperties().put("hpcl.scale.animation", timeline);
-        timeline.play();
-    }
-
-    // endregion
-
-    // region Page-wide animations (PCL MyPageRight / MyPageLeft)
 
     /// Collects the same granularity of controls as PCL's `GetAllAnimControls`:
     /// MyCard / MyHint / MyExtraTextButton / TextBlock / MyTextButton are
@@ -1158,120 +1027,19 @@ public final class PCLTheme {
         if (!blocks.isEmpty()) playExit(blocks);
     }
 
-    /// PCL `MyPageLeft.TriggerShowAnimation`: the sidebar itself scales from
-    /// 0.96 to 1 over 400ms with `AniEaseOutBack(2)` and fades in 100ms, while
-    /// each child slides from -25px with a *decreasing* stagger
-    /// (`Max(15 - Id, 7) * 2`).
     public static void playSidebarEnter(Node sidebar) {
-        if (sidebar == null) return;
-        if (!AnimationUtils.isAnimationEnabled()) {
-            sidebar.setOpacity(1);
-            sidebar.setScaleX(1);
-            sidebar.setScaleY(1);
-            return;
-        }
-        sidebar.setOpacity(0);
-        sidebar.setScaleX(0.96);
-        sidebar.setScaleY(0.96);
-        new Timeline(
-                new KeyFrame(Duration.ZERO,
-                        new KeyValue(sidebar.opacityProperty(), 0, OUT_WEAK),
-                        new KeyValue(sidebar.scaleXProperty(), 0.96, BACK_WEAK),
-                        new KeyValue(sidebar.scaleYProperty(), 0.96, BACK_WEAK)),
-                new KeyFrame(Duration.millis(100),
-                        new KeyValue(sidebar.opacityProperty(), 1, OUT_WEAK)),
-                new KeyFrame(Duration.millis(400),
-                        new KeyValue(sidebar.scaleXProperty(), 1, BACK_WEAK),
-                        new KeyValue(sidebar.scaleYProperty(), 1, BACK_WEAK))
-        ).play();
-
-        List<Node> blocks = new ArrayList<>();
-        collectAnimControls(sidebar, blocks, 0, false);
-        int delay = 0;
-        for (int i = 0; i < blocks.size(); i++) {
-            final Node node = blocks.get(i);
-            // PCL3 `Controls_MyPageLeft.vb:41-53`: three AniData entries start
-            // at the SAME Delay and their relative values add up per frame:
-            //   AaOpacity(TextBlock -> 0.6, others -> 1, 100, OutFluent/Weak)
-            //   AaTranslateX(+5, 200, OutFluent)
-            //   AaTranslateX(+20, 300, OutBack/Weak)
-            // Starting at -25 px the control therefore lands at 0. The old
-            // HPCL version chained -25 -> -20 -> 0 sequentially, which looked
-            // noticeably slower than PCL2.
-            final double opacityTarget = node instanceof javafx.scene.text.Text ? 0.6 : 1;
-            final int startDelay = delay;
-            final int total = delay + 300;
-            node.setOpacity(0);
-            node.setTranslateX(-25);
-            Transition slide = new Transition() {
-                {
-                    setCycleDuration(Duration.millis(total));
-                    setInterpolator(Interpolator.LINEAR);
-                }
-
-                @Override
-                protected void interpolate(double fraction) {
-                    double local = Math.max(0, fraction * total - startDelay);
-                    double p200 = Math.min(1, Math.max(0, local / 200));
-                    double p300 = Math.min(1, Math.max(0, local / 300));
-                    double p100 = Math.min(1, Math.max(0, local / 100));
-                    node.setTranslateX(-25
-                            + 5 * OUT_MIDDLE.interpolate(0.0, 1.0, p200)
-                            + 20 * BACK_WEAK.interpolate(0.0, 1.0, p300));
-                    node.setOpacity(opacityTarget * OUT_WEAK.interpolate(0.0, 1.0, p100));
-                }
-            };
-            slide.play();
-            delay += Math.max(15 - i, 7) * 2;
-        }
+        if (sidebar != null) fade(sidebar, 1, 95, null);
     }
 
-    /// PCL `MyMsgText.Loaded`: starts at rotate -4deg / Y40 / opacity 0,
-    /// fades in 120ms after a 60ms delay, and settles over 300ms with
-    /// `AniEaseOutBack(2)` (position) and `AniEaseOutFluent(2)` (rotation).
     public static void playDialogEnter(Node dialog) {
-        if (dialog == null || !AnimationUtils.isAnimationEnabled()) return;
-        dialog.setOpacity(0);
-        dialog.setRotate(-4);
-        dialog.setTranslateY(40);
-        new Timeline(
-                new KeyFrame(Duration.millis(DIALOG_FADE_DELAY),
-                        new KeyValue(dialog.opacityProperty(), 0, OUT_WEAK)),
-                new KeyFrame(Duration.millis(DIALOG_FADE_DELAY + DIALOG_FADE),
-                        new KeyValue(dialog.opacityProperty(), 1, OUT_WEAK))
-        ).play();
-        new Timeline(
-                new KeyFrame(Duration.millis(DIALOG_FADE_DELAY),
-                        new KeyValue(dialog.translateYProperty(), 40, BACK_WEAK),
-                        new KeyValue(dialog.rotateProperty(), -4, OUT_WEAK)),
-                new KeyFrame(Duration.millis(DIALOG_FADE_DELAY + DIALOG_SETTLE),
-                        new KeyValue(dialog.translateYProperty(), 0, BACK_WEAK),
-                        new KeyValue(dialog.rotateProperty(), 0, OUT_WEAK))
-        ).play();
+        if (dialog == null) return;
+        dialog.setOpacity(0.75);
+        fade(dialog, 1, 100, null);
     }
 
-    /// PCL `MyMsgText.Close`: 80ms fade after 20ms, Y -> 20 over 150ms
-    /// `AniEaseOutFluent`, rotate -> 6deg over 150ms `AniEaseInFluent(2)`.
     public static void playDialogExit(Node dialog, Runnable onFinished) {
-        if (dialog == null || !AnimationUtils.isAnimationEnabled()) {
-            onFinished.run();
-            return;
-        }
-        Timeline exit = new Timeline(
-                new KeyFrame(Duration.ZERO,
-                        new KeyValue(dialog.opacityProperty(), 1, OUT_WEAK),
-                        new KeyValue(dialog.translateYProperty(), 0, OUT_MIDDLE),
-                        new KeyValue(dialog.rotateProperty(), 0, IN_WEAK)),
-                new KeyFrame(Duration.millis(20),
-                        new KeyValue(dialog.opacityProperty(), 1, OUT_WEAK)),
-                new KeyFrame(Duration.millis(100),
-                        new KeyValue(dialog.opacityProperty(), 0, OUT_WEAK)),
-                new KeyFrame(Duration.millis(150),
-                        new KeyValue(dialog.translateYProperty(), 20, OUT_MIDDLE),
-                        new KeyValue(dialog.rotateProperty(), 6, IN_WEAK))
-        );
-        exit.setOnFinished(e -> onFinished.run());
-        exit.play();
+        if (dialog == null) onFinished.run();
+        else fade(dialog, 0, 90, onFinished);
     }
 
     /// PCL2 `Controls/MyTextButton.vb:28-32`: on a text change, fade the old
@@ -1303,47 +1071,15 @@ public final class PCLTheme {
         swap.play();
     }
 
-    /// PCL `AaTextAppear`: 70ms per character, used for page headings.
     public static void playTextAppear(Label label, String text) {
-        if (label == null) return;
-        if (!AnimationUtils.isAnimationEnabled() || text.length() > 48 || text.isEmpty()) {
-            label.setText(text);
-            return;
-        }
-        Timeline timeline = new Timeline();
-        for (int i = 1; i <= text.length(); i++) {
-            final String partial = text.substring(0, i);
-            timeline.getKeyFrames().add(new KeyFrame(
-                    Duration.millis((long) i * TEXT_APPEAR_PER_CHAR),
-                    e -> label.setText(partial)));
-        }
-        timeline.play();
+        if (label == null || text.equals(label.getText())) return;
+        label.setText(text);
+        label.setOpacity(0.75);
+        fade(label, 1, 95, null);
     }
 
-    // region Widget animations (PCL control .vb files)
-
-    /// PCL `MyButton_LeftMouseDown`: scale to 0.955 over 80ms
-    /// (`AniEaseOutFluent(ExtraStrong)`) plus a -0.01 settle over 700ms;
-    /// release returns to 1 over 300ms with a 10ms delay
-    /// (`AniEaseOutFluent(Middle)`). Border colour animates 100ms in /
-    /// 200ms out, so this only drives the transform.
     public static void attachPCLButtonPress(Node node) {
-        if (node == null) return;
-        node.addEventHandler(javafx.scene.input.MouseEvent.MOUSE_PRESSED, e -> {
-            if (!AnimationUtils.isAnimationEnabled()) return;
-            new Timeline(new KeyFrame(Duration.millis(80),
-                    new KeyValue(node.scaleXProperty(), 0.955, OUT_EXTRA_STRONG),
-                    new KeyValue(node.scaleYProperty(), 0.955, OUT_EXTRA_STRONG))).play();
-        });
-        node.addEventHandler(javafx.scene.input.MouseEvent.MOUSE_RELEASED, e -> {
-            if (!AnimationUtils.isAnimationEnabled()) return;
-            new Timeline(new KeyFrame(Duration.millis(10),
-                            new KeyValue(node.scaleXProperty(), node.getScaleX(), OUT_MIDDLE),
-                            new KeyValue(node.scaleYProperty(), node.getScaleY(), OUT_MIDDLE)),
-                    new KeyFrame(Duration.millis(310),
-                            new KeyValue(node.scaleXProperty(), 1, OUT_MIDDLE),
-                            new KeyValue(node.scaleYProperty(), 1, OUT_MIDDLE))).play();
-        });
+        attachButtonHover(node);
     }
 
     /// PCL `MyButton` colour timing constants, exposed for other widgets.
@@ -1383,77 +1119,24 @@ public final class PCLTheme {
     /// OutFluent / OutBack segments (200ms + 300ms) and the foreground moves
     /// to ColorBrush3/2 (200ms); unchecking shrinks it over 120ms InFluent.
     /// JavaFX has no grid-length tween, so we animate a Region's scaleY.
-    public static void playListItemChecked(Region checkBar, boolean checked) {
-        if (checkBar == null) return;
-        if (!AnimationUtils.isAnimationEnabled()) {
-            checkBar.setScaleY(checked ? 1 : 0);
-            checkBar.setOpacity(checked ? 1 : 0);
-            return;
-        }
-        if (checked) {
-            checkBar.setVisible(true);
-            new Timeline(
-                    new KeyFrame(Duration.ZERO,
-                            new KeyValue(checkBar.scaleYProperty(), 0.4, OUT_WEAK),
-                            new KeyValue(checkBar.opacityProperty(), 1, OUT_WEAK)),
-                    new KeyFrame(Duration.millis(500),
-                            new KeyValue(checkBar.scaleYProperty(), 1, BACK_WEAK))).play();
-        } else {
-            Timeline out = new Timeline(new KeyFrame(Duration.millis(120),
-                    new KeyValue(checkBar.scaleYProperty(), 0, IN_WEAK),
-                    new KeyValue(checkBar.opacityProperty(), 0, IN_WEAK)));
-            out.setOnFinished(e -> checkBar.setVisible(false));
-            out.play();
-        }
+    public static void playListItemChecked(Region bar, boolean checked) {
+        if (bar == null) return;
+        if (checked) bar.setVisible(true);
+        fade(bar, checked ? 1 : 0, 90, () -> bar.setVisible(checked));
     }
 
-    /// PCL `MyCard.StartHeightAnimation`: expand/collapse a card with a
-    /// 150ms OutFluent(ExtraStrong) pref-height tween plus a fade. `delta`
-    /// is the height change in px (positive = expand).
+    /// Let the parent compute the final size in one layout pass.
     public static void playCardHeight(Region card, double delta, Runnable onFinished) {
-        if (card == null || Math.abs(delta) < 1) return;
-        double from = card.getPrefHeight() > 0 ? card.getPrefHeight() : card.getHeight();
-        double to = Math.max(0, from + delta);
-        if (!AnimationUtils.isAnimationEnabled()) {
-            card.setPrefHeight(Region.USE_COMPUTED_SIZE);
-            if (onFinished != null) onFinished.run();
-            return;
-        }
-        card.setPrefHeight(from);
-        Timeline t = new Timeline(new KeyFrame(Duration.millis(150),
-                new KeyValue(card.prefHeightProperty(), to, OUT_EXTRA_STRONG)));
-        t.setOnFinished(e -> {
-            card.setPrefHeight(Region.USE_COMPUTED_SIZE);
-            if (onFinished != null) onFinished.run();
-        });
-        t.play();
+        if (card != null) card.setPrefHeight(Region.USE_COMPUTED_SIZE);
+        if (onFinished != null) onFinished.run();
     }
 
-    /// PCL `AaStack(Stack, 100, 25)`: reveal a StackPanel's children one by
-    /// one (100ms fade each, 25ms stagger). Complements the card-flow
-    /// entrance for flat list containers.
     public static void playStackEnter(javafx.scene.layout.Pane pane) {
-        if (pane == null) return;
-        java.util.List<Node> nodes = new java.util.ArrayList<>(pane.getChildren());
-        if (!AnimationUtils.isAnimationEnabled()) return;
-        for (int i = 0; i < nodes.size(); i++) {
-            Node node = nodes.get(i);
-            int delay = i * 25;
-            node.setOpacity(0);
-            new Timeline(new KeyFrame(Duration.millis(delay),
-                            new KeyValue(node.opacityProperty(), 0, OUT_WEAK)),
-                    new KeyFrame(Duration.millis(delay + 100),
-                            new KeyValue(node.opacityProperty(), 1, OUT_WEAK))).play();
-        }
+        if (pane != null) playEntrance(pane.getChildren());
     }
 
-    /// PCL `MyCard` hover: title ink ColorBrush1 -> ColorBrush2 and shadow
-    /// opacity 0.07 -> 0.4 over 90ms; leaving reverses in 90ms.
     public static void attachCardHover(Region card) {
-        if (card == null) return;
-        card.addEventHandler(javafx.scene.input.MouseEvent.MOUSE_ENTERED,
-                e -> new Timeline(new KeyFrame(Duration.millis(90),
-                        new KeyValue(card.opacityProperty(), 1, OUT_WEAK))).play());
+        if (card != null && !card.getStyleClass().contains("hpcl-card-hover")) card.getStyleClass().add("hpcl-card-hover");
     }
 
     // endregion
@@ -1472,7 +1155,7 @@ public final class PCLTheme {
     /// PCL `ModMain.HintTick`: a stack of translucent gradient capsules that
     /// slide in from the left with `AniEaseOutElastic(Weak)`, saturate from a
     /// 30% white wash over 250ms, stay for `800 + clamp(len,5,23)*180` ms,
-    /// then slide back out. Duplicate hints shake instead of stacking.
+    /// then slide back out. Duplicate hints only extend the timer.
     public static final class ToastLayer extends VBox {
         private ToastLayer() {
             setAlignment(Pos.BOTTOM_LEFT);
@@ -1520,7 +1203,7 @@ public final class PCLTheme {
         final String content;
         final Region wash = new Region();
         PauseTransition hold;
-        Timeline enter, exit, shake;
+        Timeline enter, exit;
         boolean leaving;
 
         ToastCard(String text, ToastKind kind) {
@@ -1579,8 +1262,7 @@ public final class PCLTheme {
             hold.play();
         }
 
-        /// PCL duplicate-hint path: four 50ms shake steps, a gradient refresh
-        /// and a reset of the auto-hide timer.
+        /// Keep repeated hints at exactly the same position.
         void bump(ToastKind kind) {
             String target = toastStyle(kind);
             if (!getStyleClass().contains(target)) {
@@ -1588,26 +1270,7 @@ public final class PCLTheme {
                         && !s.equals("hpcl-toast-card") && !s.equals(target));
                 getStyleClass().add(target);
             }
-            if (leaving || !AnimationUtils.isAnimationEnabled()) {
-                scheduleHide(holdTime());
-                return;
-            }
-            if (shake != null) shake.stop();
-            shake = new Timeline(
-                    new KeyFrame(Duration.ZERO,
-                            new KeyValue(translateXProperty(), -20, OUT_WEAK)),
-                    new KeyFrame(Duration.millis(50),
-                            new KeyValue(translateXProperty(), -32, OUT_WEAK)),
-                    new KeyFrame(Duration.millis(100),
-                            new KeyValue(translateXProperty(), -28, IN_WEAK)),
-                    new KeyFrame(Duration.millis(150),
-                            new KeyValue(translateXProperty(), -12, OUT_WEAK)),
-                    new KeyFrame(Duration.millis(200),
-                            new KeyValue(translateXProperty(), -20, IN_WEAK)),
-                    new KeyFrame(Duration.millis(250),
-                            new KeyValue(wash.opacityProperty(), 0.0, OUT_WEAK))
-            );
-            shake.play();
+            if (leaving) return;
             scheduleHide(holdTime());
         }
 
@@ -1619,7 +1282,6 @@ public final class PCLTheme {
                 return;
             }
             if (enter != null) enter.stop();
-            if (shake != null) shake.stop();
             exit = new Timeline(
                     new KeyFrame(Duration.ZERO,
                             new KeyValue(translateXProperty(), -20, IN_WEAK),

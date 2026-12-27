@@ -71,12 +71,43 @@ public class TabHeader extends Control implements TabControl, PageAware {
         return selectionModel;
     }
 
+    private final ObjectProperty<Tab<?>> pending = new SimpleObjectProperty<>();
+
+    javafx.beans.binding.BooleanBinding highlighted(Tab<?> tab) {
+        var selected = getSelectionModel().selectedItemProperty();
+        return Bindings.createBooleanBinding(
+                () -> (pending.get() == null ? selected.get() : pending.get()) == tab, pending, selected);
+    }
+
+    void chooseFromDrawer(Tab<?> tab) {
+        var scene = contentPane == null ? null : contentPane.getScene();
+        if (tab.isInitialized() || scene == null) {
+            select(tab);
+            return;
+        }
+        pending.set(tab);
+        scene.addPostLayoutPulseListener(new Runnable() {
+            @Override public void run() {
+                scene.removePostLayoutPulseListener(this);
+                Platform.runLater(() -> {
+                    if (pending.get() != tab) return;
+                    if (contentPane.getScene() == scene) select(tab);
+                    else pending.set(null);
+                });
+            }
+        });
+        Platform.requestNextPulse();
+    }
+
     public void select(Tab<?> tab) {
         select(tab, true);
     }
 
     public void select(Tab<?> tab, boolean playAnimation) {
+        pending.set(null);
         Tab<?> oldTab = getSelectionModel().getSelectedItem();
+        if (oldTab == tab && tab.isInitialized()
+                && (contentPane == null || contentPane.getCurrentNode() == tab.getNode())) return;
         if (oldTab != null) {
             if (oldTab.getNode() instanceof PageAware pageAware) {
                 pageAware.onPageHidden();
@@ -84,18 +115,17 @@ public class TabHeader extends Control implements TabControl, PageAware {
         }
 
         tab.initializeIfNeeded();
+        getSelectionModel().select(tab);
         if (tab.getNode() instanceof PageAware pageAware) {
             pageAware.onPageShown();
         }
 
-        getSelectionModel().select(tab);
-
         if (contentPane != null) {
             if (playAnimation && contentPane.getCurrentNode() != null) {
                 contentPane.setContent(tab.getNode(),
-                        ContainerAnimations.SLIDE_UP_FADE_IN,
-                        Motion.MEDIUM4,
-                        Motion.EASE_IN_OUT_CUBIC_EMPHASIZED
+                        org.jackhuang.hmcl.ui.animation.PCLAnimations.FORWARD,
+                        org.jackhuang.hmcl.ui.animation.PCLAnimations.DURATION,
+                        org.jackhuang.hmcl.ui.animation.PCLAnimations.EASE
                 );
             } else {
                 contentPane.setContent(tab.getNode(), ContainerAnimations.NONE);

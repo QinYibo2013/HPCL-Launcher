@@ -38,16 +38,13 @@ import org.jetbrains.annotations.Nullable;
 
 /// PCL2 `Controls/MyCard.vb` port of the `CanSwap` / `IsSwapped` behaviour.
 ///
-/// A `MyCard` is a white 5px-radius panel with a bold 13px heading at (15,12)
+/// A `MyCard` is a white 5px-radius panel with a regular 13px heading at (15,12)
 /// and a chevron at the top-right. Clicking the heading toggles `IsSwapped`:
 /// the card collapses to `SwapedHeight = 40` and the chevron rotates from
 /// 180deg to 0 over 250ms with `AniEaseOutFluent(ExtraStrong)`.
 ///
-/// `StartHeightAnimation` uses a 150ms OutFluent(ExtraStrong) ease for short
-/// distances (<= 800px), otherwise a constant-velocity segment followed by a
-/// deceleration segment. This port animates the viewport's `maxHeight` (which
-/// drives the VBox's layout height) with an equivalent two-phase curve; the
-/// body is clipped so its content does not overflow while collapsing.
+/// Commit the layout once per click. Only the chevron rotates, so wrapping
+/// and scrollbar changes cannot invalidate an interpolated target height.
 ///
 /// PCL2 uses this heavily on `PageDownloadInstall.xaml.vb` (the Forge /
 /// Fabric / OptiFine cards) and on `PageLaunchRight.xaml` for the log card.
@@ -68,7 +65,6 @@ public class PCLCollapsibleCard extends VBox {
     private final Label titleLabel;
 
     private boolean swapped;
-    private @Nullable Timeline heightAnimation;
     private @Nullable Timeline arrowAnimation;
 
     /// Builds an expanded, collapsible `MyCard`.
@@ -143,49 +139,23 @@ public class PCLCollapsibleCard extends VBox {
     /// which applies the collapsed height without a height animation.
     public void setSwapped(boolean value, boolean animate) {
         if (swapped == value) return;
-        // stop() rewinds a Timeline. Capture the rendered frame before reversing.
-        double from = viewport.isManaged() ? viewport.getHeight() : 0;
         double rotation = arrow.getRotate();
-        if (heightAnimation != null) {
-            heightAnimation.stop();
-            heightAnimation = null;
-        }
         if (arrowAnimation != null) {
             arrowAnimation.stop();
             arrowAnimation = null;
         }
         swapped = value;
-        viewport.setManaged(true);
-        viewport.setVisible(true);
-        double width = getWidth() - snappedLeftInset() - snappedRightInset();
-        double to = value ? 0 : body.prefHeight(width > 0 ? width : -1);
+        viewport.setVisible(!value);
+        viewport.setManaged(!value);
         double angle = value ? 0 : 180;
         if (!animate || !AnimationUtils.isAnimationEnabled() || getScene() == null) {
             arrow.setRotate(angle);
-            finishHeight();
             return;
         }
-
-        viewport.setMaxHeight(from);
         arrow.setRotate(rotation);
-        double duration = Math.abs(to - from) <= 800 ? 150 : 300;
-        heightAnimation = new Timeline(new KeyFrame(Duration.millis(duration),
-                new KeyValue(viewport.maxHeightProperty(), to, PCLTheme.OUT_EXTRA_STRONG)));
-        heightAnimation.setOnFinished(e -> {
-            if (e.getSource() == heightAnimation) finishHeight();
-        });
-        arrowAnimation = new Timeline(new KeyFrame(Duration.millis(250),
-                new KeyValue(arrow.rotateProperty(), angle, PCLTheme.OUT_EXTRA_STRONG)));
+        arrowAnimation = new Timeline(new KeyFrame(Duration.millis(135),
+                new KeyValue(arrow.rotateProperty(), angle, PCLTheme.OUT_STRONG)));
         arrowAnimation.setOnFinished(e -> arrowAnimation = null);
-        heightAnimation.play();
         arrowAnimation.play();
-    }
-
-    /// The terminal frame and the final layout occupy exactly the same space.
-    private void finishHeight() {
-        heightAnimation = null;
-        viewport.setMaxHeight(swapped ? 0 : Double.MAX_VALUE);
-        viewport.setVisible(!swapped);
-        viewport.setManaged(!swapped);
     }
 }

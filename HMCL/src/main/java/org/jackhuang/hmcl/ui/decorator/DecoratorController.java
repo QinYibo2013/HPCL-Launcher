@@ -446,7 +446,7 @@ public class DecoratorController {
                 () -> Controllers.navigate(Controllers.getTerracottaPage()),
                 // 3 设置
                 () -> {
-                    Controllers.getSettingsPage().showGameSettings(GameDirectoryManager.getSelectedRepository());
+                    Controllers.getSettingsPage().selectGameTab();
                     Controllers.navigate(Controllers.getSettingsPage());
                 },
                 // 4 更多 (PCL `PageType.Other` -> PageOtherLeft).
@@ -573,6 +573,7 @@ public class DecoratorController {
         // the active PCL scroll pane follows the current page. Defer one frame
         // so lazily built pages (RootPage -> MainPage) are in the scene tree.
         Platform.runLater(() -> {
+            if (navigator.getCurrentPage() != to) return;
             PCLScrollViewer.activate(to);
             backToTop.showRefresh();
         });
@@ -624,16 +625,7 @@ public class DecoratorController {
             region.prefHeightProperty().bind(parent.heightProperty());
         }
 
-        // PCL `PageChangeAnim` runs BOTH rails on *every* page change:
-        // MyPageRight stagger for the content and MyPageLeft 0.96 scale +
-        // decreasing horizontal stagger for the left rail. Defer one pulse so
-        // the TransitionPane container animation has already been initialised.
-        Platform.runLater(() -> {
-            PCLTheme.playPageEnter(to);
-            // RootPage already starts its own sidebar animation in its Skin.
-            if (to instanceof DecoratorAnimatedPage && !(to instanceof RootPage))
-                PCLTheme.playSidebarEnter(((DecoratorAnimatedPage) to).getLeft());
-        });
+        // TransitionPane owns the single fade. Do not traverse and animate the children again.
     }
 
     // ==== Dialog ====

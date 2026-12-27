@@ -22,7 +22,6 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
-import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -44,16 +43,9 @@ public class AdvancedListBox extends ScrollPane {
         setFitToHeight(true);
         setFitToWidth(true);
         setHbarPolicy(ScrollBarPolicy.NEVER);
-        setVbarPolicy(ScrollBarPolicy.NEVER);
-
+        setVbarPolicy(ScrollBarPolicy.AS_NEEDED);
+        getStyleClass().add("hpcl-fixed-scroll");
         container.getStyleClass().add("advanced-list-box-content");
-
-        this.addEventFilter(MouseEvent.MOUSE_ENTERED, event -> {
-            if (container.getHeight() > getHeight())
-                setVbarPolicy(ScrollBarPolicy.AS_NEEDED);
-        });
-        this.addEventFilter(MouseEvent.MOUSE_EXITED,
-                event -> setVbarPolicy(ScrollBarPolicy.NEVER));
     }
 
     public AdvancedListBox add(Node child) {
@@ -95,16 +87,16 @@ public class AdvancedListBox extends ScrollPane {
 
     public AdvancedListBox addNavigationDrawerTab(TabHeader tabHeader, TabControl.Tab<?> tab, String title, SVG leftGraphic) {
         AdvancedListItem item = createNavigationDrawerItem(title, leftGraphic);
-        item.activeProperty().bind(tabHeader.getSelectionModel().selectedItemProperty().isEqualTo(tab));
-        item.setOnAction(e -> tabHeader.select(tab));
+        item.activeProperty().bind(tabHeader.highlighted(tab));
+        item.setOnAction(e -> tabHeader.chooseFromDrawer(tab));
         return add(item);
     }
 
     public AdvancedListBox addNavigationDrawerTab(TabHeader tabHeader, TabControl.Tab<?> tab, String title,
                                                   SVG unselectedGraphic, SVG selectedGraphic) {
         AdvancedListItem item = createNavigationDrawerItem(title, null);
-        item.activeProperty().bind(tabHeader.getSelectionModel().selectedItemProperty().isEqualTo(tab));
-        item.setOnAction(e -> tabHeader.select(tab));
+        item.activeProperty().bind(tabHeader.highlighted(tab));
+        item.setOnAction(e -> tabHeader.chooseFromDrawer(tab));
 
         var leftGraphic = new SVGContainer(item.isActive() ? selectedGraphic : unselectedGraphic, AdvancedListItem.LEFT_ICON_SIZE);
         leftGraphic.setMouseTransparent(true);

@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['config/instance/win7/**', 'HMCL/src/main/java/org/jackhuang/hmcl/ui/export/**', '.github/workflows/direct.yml','HMCL/build.gradle.kts']
+    paths: ['config/instance/win7/**', 'HMCL/src/main/java/org/jackhuang/hmcl/ui/**', 'HMCL/src/main/resources/assets/css/**', 'config/ui/**', '.github/workflows/direct.yml','HMCL/build.gradle.kts']
 permissions:
   contents: read
 jobs:
@@ -77,6 +77,16 @@ jobs:
           name: HPCL-EXE
           path: HMCL/build/libs/HPCL-*.exe
           archive: false
+      - name: Check UI on the assembled JAR
+        run: |
+          sudo apt-get install -y xvfb xauth fonts-noto-cjk libgtk-3-0t64
+          jar=$(realpath HMCL/build/libs/HPCL-*.jar)
+          home=$(mktemp -d "$GITHUB_WORKSPACE/ui-smoke.XXXXXX")
+          javac --add-modules javafx.controls -cp "$jar" -d "$home" config/ui/NavigationSmoke.java
+          cd "$home"
+          export HOME="$home"
+          timeout 35s xvfb-run -a -s '-screen 0 1440x900x24' java --add-modules javafx.controls,javafx.fxml,javafx.swing \
+            -Dprism.order=sw -Duser.home="$home" -cp ".:$jar" NavigationSmoke
   smoke:
     needs: package
     runs-on: windows-latest

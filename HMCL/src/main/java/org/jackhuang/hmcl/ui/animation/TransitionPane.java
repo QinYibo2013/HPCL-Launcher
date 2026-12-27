@@ -62,6 +62,7 @@ public class TransitionPane extends StackPane {
         long request = ++navigation;
         if (activeAnimation != null) {
             activeAnimation.stop();
+            if (currentNode != null) AnimationUtils.reset(currentNode, true);
             activeAnimation = null;
         }
         if (restoreCache != null) {
@@ -75,6 +76,18 @@ public class TransitionPane extends StackPane {
         if (!AnimationUtils.isAnimationEnabled() || previousNode == null || transition == ContainerAnimations.NONE) {
             AnimationUtils.reset(newView, true);
             getChildren().setAll(newView);
+            return;
+        }
+
+        if (transition == PCLAnimations.FORWARD) {
+            getChildren().setAll(newView);
+            transition.init(this, previousNode, newView);
+            Animation fade = transition.animate(this, previousNode, newView, duration, interpolator);
+            activeAnimation = fade;
+            fade.setOnFinished(e -> {
+                if (navigation == request) activeAnimation = null;
+            });
+            fade.play();
             return;
         }
 

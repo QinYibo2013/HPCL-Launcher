@@ -34,7 +34,6 @@ import javafx.scene.Scene;
 import javafx.scene.control.ButtonBase;
 import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
-import javafx.scene.transform.Rotate;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
@@ -53,7 +52,6 @@ import org.jackhuang.hmcl.ui.animation.PCLAnimations;
 import org.jackhuang.hmcl.ui.pcl.PCLDownloadTaskPage;
 import org.jackhuang.hmcl.ui.pcl.PCLHubPage;
 import org.jackhuang.hmcl.ui.pcl.PCLLaunchProgressPage;
-import org.jackhuang.hmcl.ui.pcl.PCLTheme;
 import org.jackhuang.hmcl.ui.pcl.PCLVersionSelectPage;
 import org.jackhuang.hmcl.ui.construct.*;
 import org.jackhuang.hmcl.ui.construct.MessageDialogPane.MessageType;
@@ -416,10 +414,10 @@ public final class Controllers {
 
         WeakInvalidationListener weakListener = new WeakInvalidationListener(stageSizeChangeListener);
 
-        // HPCL: PCL opens at a roomier ~1180x720 content area. Upstream defaulted
-        // to the 802x492 minimum, which made the card layout look cramped.
-        double defaultContentWidth = Math.min(1180, SCREEN.getBounds().getWidth() * 0.86);
-        double defaultContentHeight = Math.min(720, SCREEN.getBounds().getHeight() * 0.82);
+        // PCL Settings.vb stores outer dimensions in logical units. JavaFX already
+        // applies the monitor scale, and HPCL persists content without the shadow.
+        double defaultContentWidth = toContentWidth(900);
+        double defaultContentHeight = toContentHeight(550);
         double savedWidth = state().getWidth();
         double savedHeight = state().getHeight();
         double initContentWidth = Math.max(MIN_CONTENT_WIDTH,
@@ -461,6 +459,8 @@ public final class Controllers {
             stageY.set(initY);
         }
 
+        stage.setMinWidth(Math.min(MIN_WIDTH, initWidth));
+        stage.setMinHeight(Math.min(MIN_HEIGHT, initHeight));
         stage.setHeight(initHeight);
         stage.setWidth(initWidth);
         stageHeight.set(initHeight);
@@ -490,8 +490,6 @@ public final class Controllers {
 
         scene = new Scene(decorator.getDecorator());
         scene.setFill(Color.TRANSPARENT);
-        stage.setMinWidth(MIN_WIDTH);
-        stage.setMinHeight(MIN_HEIGHT);
         decorator.getDecorator().prefWidthProperty().bind(scene.widthProperty());
         decorator.getDecorator().prefHeightProperty().bind(scene.heightProperty());
         StyleSheets.init(scene);
@@ -502,53 +500,11 @@ public final class Controllers {
         stage.setScene(scene);
 
         if (AnimationUtils.playWindowAnimation()) {
-            // PCL2 `FormMain_Loaded` "Form Show" entrance, verbatim:
-            //   PanBack starts at TranslateY=+60, Rotate=-4deg, opacity 0
-            //   AaCode(AniControlEnabled -= 1, 50)
-            //   AaOpacity(Me, target, 250, 100)                 -> fade in
-            //   AaDouble(TransformPos.Y += -Y, 600, 100, OutBack/Weak)
-            //   AaDouble(TransformRotate.Angle += -A, 500, 100, OutBack/Weak)
-            //   AaCode(PanBack.RenderTransform = Nothing, After) -> clear
-            // All three transforms share the 100 ms delay and OutBack(Weak)
-            // easing; the rotation (not a scale) is what gives PCL2 its
-            // distinctive slight "tilt into place" opening.
             Node root = decorator.getDecorator();
-            root.setOpacity(0);
-            root.setTranslateY(60);
-            Rotate entranceRotate = new Rotate(-4);
-            root.getTransforms().add(entranceRotate);
-            // Pivot around the window centre; recompute once laid out.
-            root.layoutBoundsProperty().addListener((o, ov, b) -> {
-                entranceRotate.setPivotX(b.getWidth() / 2);
-                entranceRotate.setPivotY(b.getHeight() / 2);
-            });
-
-            Timeline timeline = new Timeline(
-                    new KeyFrame(Duration.millis(0),
-                            new KeyValue(root.opacityProperty(), 0, PCLTheme.OUT_WEAK),
-                            new KeyValue(root.translateYProperty(), 60, PCLTheme.BACK_WEAK),
-                            new KeyValue(entranceRotate.angleProperty(), -4, PCLTheme.BACK_WEAK)),
-                    new KeyFrame(Duration.millis(100),
-                            new KeyValue(root.opacityProperty(), 0, PCLTheme.OUT_WEAK),
-                            new KeyValue(root.translateYProperty(), 60, PCLTheme.BACK_WEAK),
-                            new KeyValue(entranceRotate.angleProperty(), -4, PCLTheme.BACK_WEAK)),
-                    // 250 ms fade (100..350)
-                    new KeyFrame(Duration.millis(350),
-                            new KeyValue(root.opacityProperty(), 1, PCLTheme.OUT_WEAK)),
-                    // 500 ms rotation back to 0 (100..600)
-                    new KeyFrame(Duration.millis(600),
-                            new KeyValue(entranceRotate.angleProperty(), 0, PCLTheme.BACK_WEAK)),
-                    // 600 ms slide back to 0 (100..700)
-                    new KeyFrame(Duration.millis(700),
-                            new KeyValue(root.translateYProperty(), 0, PCLTheme.BACK_WEAK))
-            );
-            timeline.setOnFinished(e -> {
-                // PCL2 clears PanBack.RenderTransform once loading finished.
-                root.getTransforms().remove(entranceRotate);
-                root.setTranslateY(0);
-                root.setOpacity(1);
-            });
-            timeline.play();
+            javafx.animation.FadeTransition fade = new javafx.animation.FadeTransition(Duration.millis(120), root);
+            fade.setFromValue(0.65);
+            fade.setToValue(1);
+            fade.play();
         }
 
         if (!Architecture.SYSTEM_ARCH.isX86() && SettingsManager.userState().platformPromptVersionProperty().get() < 1) {

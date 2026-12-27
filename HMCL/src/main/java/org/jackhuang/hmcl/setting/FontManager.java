@@ -49,7 +49,7 @@ public final class FontManager {
             "ttf", "otf", "woff"
     };
 
-    public static final double DEFAULT_FONT_SIZE = 12.0f;
+    public static final double DEFAULT_FONT_SIZE = 13.0f;
 
     private static final Lazy<Font> DEFAULT_FONT = new Lazy<>(() -> {
         Font font;
@@ -85,7 +85,15 @@ public final class FontManager {
                 return font;
         }
 
-        // Default
+        // Prefer the PCL Chinese UI family. Its bundled Latin font and Microsoft's
+        // system fonts are not redistributable assets of this project.
+        List<String> available = Font.getFamilies();
+        for (String candidate : List.of("Microsoft YaHei UI", "微软雅黑 UI", "Microsoft YaHei",
+                "微软雅黑", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", "WenQuanYi Micro Hei")) {
+            if (available.contains(candidate)) return Font.font(candidate, DEFAULT_FONT_SIZE);
+        }
+        Font openFont = loadOpenFont();
+        if (openFont != null) return openFont;
 
         String fcMatchPattern;
         if (OperatingSystem.CURRENT_OS.isLinuxOrBSD()
@@ -95,6 +103,49 @@ public final class FontManager {
             return null;
     });
 
+    // SIL OFL 1.1, https://github.com/notofonts/noto-cjk/blob/Sans2.004/LICENSE
+    private static @Nullable Font loadOpenFont() {
+        Path dir = Metadata.HMCL_LOCAL_HOME.resolve("font-cache");
+        Path file = dir.resolve("NotoSansCJKsc-Regular-2.004.otf");
+        try {
+            if (Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                Font cached = Font.loadFont(file.toUri().toString(), DEFAULT_FONT_SIZE);
+                if (cached != null) return cached;
+            }
+            Files.createDirectories(dir);
+            Path part = Files.createTempFile(dir, "noto-", ".otf");
+            try {
+                var conn = new java.net.URL("https://raw.githubusercontent.com/notofonts/noto-cjk/523d033d6cb47f4a80c58a35753646f5c3608a78/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf").openConnection();
+                conn.setConnectTimeout(5000);
+                conn.setReadTimeout(15000);
+                try (var in = conn.getInputStream(); var out = Files.newOutputStream(part)) {
+                    byte[] buffer = new byte[65536];
+                    int total = 0;
+                    for (int n; (n = in.read(buffer)) >= 0;) {
+                        if ((total += n) > 24 * 1024 * 1024) return null;
+                        out.write(buffer, 0, n);
+                    }
+                    if (conn.getContentLengthLong() >= 0 && total != conn.getContentLengthLong()) return null;
+                }
+                Font loaded;
+                try (var in = Files.newInputStream(part)) {
+                    loaded = Font.loadFont(in, DEFAULT_FONT_SIZE);
+                }
+                if (loaded == null || !"Noto Sans CJK SC".equals(loaded.getFamily())) return null;
+                Files.move(part, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                return loaded;
+            } finally {
+                Files.deleteIfExists(part);
+            }
+        } catch (Exception ex) {
+            LOG.warning("Using the system font instead of Noto CJK", ex);
+            return null;
+        }
+    }
+
+    private static boolean requested;
+    private static FontReference automatic = OperatingSystem.CURRENT_OS == OperatingSystem.WINDOWS
+            ? new FontReference("Microsoft YaHei UI") : null;
     private static final ObjectProperty<FontReference> font = new SimpleObjectProperty<>();
 
     static {
@@ -110,8 +161,18 @@ public final class FontManager {
             fontFamily = System.getenv("HMCL_FONT");
 
         if (fontFamily == null) {
-            Font defaultFont = DEFAULT_FONT.get();
-            font.set(defaultFont != null ? new FontReference(defaultFont) : null);
+            font.set(automatic);
+            if (!requested) {
+                requested = true;
+                java.util.concurrent.CompletableFuture.supplyAsync(DEFAULT_FONT::get)
+                        .thenAcceptAsync(found -> {
+                            if (found != null) {
+                                if (automatic != null && automatic.family().equals(found.getFamily())) return;
+                                automatic = new FontReference(found.getFamily());
+                                updateFont(); // Recheck user overrides made during detection.
+                            }
+                        }, javafx.application.Platform::runLater);
+            }
         } else {
             font.set(new FontReference(fontFamily));
         }
