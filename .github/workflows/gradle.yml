@@ -1,11 +1,12 @@
-name: Compile HPCL core integration
+name: Compile HPCL & verify launch plans
 on:
+  workflow_dispatch:
   push:
     branches: [port-3173]
 permissions:
   contents: read
 jobs:
-  compile:
+  package:
     if: github.repository == 'QinYibo2013/HPCL-Launcher'
     runs-on: ubuntu-latest
     steps:
@@ -18,22 +19,46 @@ jobs:
           java-version: '21'
           java-package: jdk+fx
       - uses: gradle/actions/setup-gradle@v5
-      - name: Compile
+      - name: Install Windows cross compiler
         run: |
-          echo 'allprojects { tasks.withType(JavaCompile).configureEach { options.compilerArgs.addAll(["-Xmaxerrs","3000"]) } }' > /tmp/port.gradle
-          ./gradlew -I /tmp/port.gradle :HMCL:compileTestJava :HMCLCore:compileTestJava :HMCL:jar --no-daemon --console=plain > /tmp/buildlog 2>&1 || {
-            python3 - <<'PY'
-          import re
-          lines=open('/tmp/buildlog').read().split('FAILURE:')[0].splitlines()
-          print("++DIAGNOSTICS++")
-          for i,line in enumerate(lines):
-              if '.java:' not in line or ': error:' not in line: continue
-              path,err=line.split(': error:',1)
-              what=next((s.split('symbol:')[-1].strip() for s in lines[i+1:i+5] if 'symbol:' in s),err.strip())
-              print(path.split('/')[-1]+'|'+what+'|'+lines[i+1].strip())
-          print("++END++")
-          PY
-            tail -n 18 /tmp/buildlog
+          sudo apt-get update -qq
+          sudo apt-get install -y g++-mingw-w64-x86-64-posix cmake ninja-build
+      - name: Build with the approved public application registration
+        env:
+          HPCL_BUILD_MICROSOFT_CLIENT_ID: ${{ secrets.HPCL_BUILD_MICROSOFT_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          # Only the public application identifier from HPCL's pinned registration.
+          if [[ -z "$HPCL_BUILD_MICROSOFT_CLIENT_ID" ]]; then
+            HPCL_BUILD_MICROSOFT_CLIENT_ID=$(curl -fsSL --retry 2 'https://raw.githubusercontent.com/QinYibo2013/HPCL-Launcher/b542ba33adfe2578cec11f64e6ec5cfc11614578/config/review-app-id.txt' | tr -d '\r\n')
+          fi
+          if ! [[ "$HPCL_BUILD_MICROSOFT_CLIENT_ID" =~ ^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$ ]]; then
+            echo '::error::缺少有效的 HPCL 微软公共客户端 ID'
             exit 1
-          }
-          tail -n 12 /tmp/buildlog
+          fi
+          echo "::add-mask::$HPCL_BUILD_MICROSOFT_CLIENT_ID"
+          export HPCL_BUILD_MICROSOFT_CLIENT_ID
+          ./gradlew :HMCL:shadowJar -PbuildCompat=true --no-daemon --console=plain
+          python3 - <<'PY'
+          import glob, os, zipfile
+          jar, = glob.glob('HMCL/build/libs/HPCL-*.jar')
+          with zipfile.ZipFile(jar) as z:
+              props = z.read('assets/hmcl.properties').decode().splitlines()
+              if 'hmcl.microsoft.auth.id=' + os.environ['HPCL_BUILD_MICROSOFT_CLIENT_ID'] not in props:
+                  raise SystemExit('Microsoft client ID packaging failed')
+              for p in ('assets/hpcl-compat.exe','assets/instance-bootstrap.exe'):
+                  with z.open(p) as f:
+                      assert f.read(2)==b'MZ'
+              assert z.read('assets/hpcl-compat.exe') == open('HMCL/build/win7-bootstrap/hpcl-compat.exe','rb').read()
+              print('PE identity, standard stub and OAuth configuration OK')
+          PY
+          mkdir -p fixture probe
+          jar=$(realpath HMCL/build/libs/HPCL-*.jar)
+          javac -encoding UTF-8 -cp "$jar" -d probe config/instance/win7/{Fixture,GameProbe}.java
+          jar cf fixture/probe.jar -C probe sample
+          java -cp "probe:$jar" org.jackhuang.hmcl.ui.export.Fixture fixture
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            java -cp "probe:$jar" org.jackhuang.hmcl.ui.export.Fixture fixture bundle
+          fi
+          sha256sum HMCL/build/libs/HPCL-*.jar
+          ./gradlew :HMCL:compileTestJava :HMCLCore:compileTestJava --no-daemon --console=plain

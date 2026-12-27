@@ -116,13 +116,23 @@ public final class DataPackListPage extends ListPageBase<DataPackListPageSkin.Da
     void enableSelected(ObservableList<DataPackListPageSkin.DataPackInfoObject> selectedItems) {
         selectedItems.stream()
                 .map(DataPackListPageSkin.DataPackInfoObject::getPackInfo)
-                .forEach(pack -> pack.setActive(true));
+                .forEach(pack -> {
+                    try { pack.setActive(true); }
+                    catch (java.io.IOException failure) {
+                        org.jackhuang.hmcl.util.logging.Logger.LOG.warning("Cannot update data pack", failure);
+                    }
+                });
     }
 
     void disableSelected(ObservableList<DataPackListPageSkin.DataPackInfoObject> selectedItems) {
         selectedItems.stream()
                 .map(DataPackListPageSkin.DataPackInfoObject::getPackInfo)
-                .forEach(pack -> pack.setActive(false));
+                .forEach(pack -> {
+                    try { pack.setActive(false); }
+                    catch (java.io.IOException failure) {
+                        org.jackhuang.hmcl.util.logging.Logger.LOG.warning("Cannot update data pack", failure);
+                    }
+                });
     }
 
     void openDataPackFolder() {
