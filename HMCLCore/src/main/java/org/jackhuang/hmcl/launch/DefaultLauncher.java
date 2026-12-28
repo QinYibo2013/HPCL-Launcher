@@ -44,6 +44,65 @@ public class DefaultLauncher extends Launcher {
         super(instance, manifest, authInfo, options, listener, daemon);
     }
 
+    /// Shared by desktop and portable launches.
+    public static String appendProtectionDefaults(CommandBuilder res) {
+        // Fix RCE vulnerability of log4j2
+        res.addDefault("-Djava.rmi.server.useCodebaseOnly=", "true");
+        res.addDefault("-Dcom.sun.jndi.rmi.object.trustURLCodebase=", "false");
+        res.addDefault("-Dcom.sun.jndi.cosnaming.object.trustURLCodebase=", "false");
+
+        return res.addDefault("-Dlog4j2.formatMsgNoLookups=", "true");
+    }
+
+    /// Use the target runtime and memory, independent of the machine exporting the instance.
+    public static void appendJvmTuning(CommandBuilder res, int javaVersion, boolean is64bit,
+                                       boolean largeMemory, boolean disableBase64Intrinsics) {
+        res.addUnstableDefault("UnlockExperimentalVMOptions", true);
+        res.addUnstableDefault("UnlockDiagnosticVMOptions", true);
+
+        // Using G1GC with its settings by default
+        if (javaVersion >= 8
+                && res.noneMatch(arg -> "-XX:-UseG1GC".equals(arg) || (arg.startsWith("-XX:+Use") && arg.endsWith("GC")))) {
+            res.addUnstableDefault("UseG1GC", true);
+            res.addUnstableDefault("G1MixedGCCountTarget", "5");
+            res.addUnstableDefault("G1NewSizePercent", "20");
+            res.addUnstableDefault("G1ReservePercent", "20");
+            res.addUnstableDefault("MaxGCPauseMillis", "50");
+            res.addUnstableDefault("G1HeapRegionSize", "32m");
+        }
+
+        res.addUnstableDefault("OmitStackTraceInFastThrow", false);
+
+        // JIT Options
+        if (javaVersion <= 8) {
+            res.addUnstableDefault("MaxInlineLevel", "15");
+        }
+        if (is64bit && largeMemory) {
+            res.addUnstableDefault("DontCompileHugeMethods", false);
+            res.addUnstableDefault("MaxNodeLimit", "240000");
+            res.addUnstableDefault("NodeLimitFudgeFactor", "8000");
+            res.addUnstableDefault("TieredCompileTaskTimeout", "10000");
+            res.addUnstableDefault("ReservedCodeCacheSize", "400M");
+            if (javaVersion >= 9) {
+                res.addUnstableDefault("NonNMethodCodeHeapSize", "12M");
+                res.addUnstableDefault("ProfiledCodeHeapSize", "194M");
+            }
+
+            if (javaVersion >= 8) {
+                res.addUnstableDefault("NmethodSweepActivity", "1");
+            }
+        }
+
+        if (is64bit && (javaVersion >= 25 && javaVersion <= 26)) {
+            res.addUnstableDefault("UseCompactObjectHeaders", true);
+        }
+
+        // CVE-2026-114938
+        if (disableBase64Intrinsics) {
+            res.addUnstableDefault("UseBASE64Intrinsics", false);
+        }
+    }
+
     private Command generateCommandLine(Path nativeFolder) throws IOException {
         CommandBuilder res = new CommandBuilder();
 
@@ -122,12 +181,7 @@ public class DefaultLauncher extends Launcher {
             res.addDefault("-Dstderr.encoding=", encoding.name());
         }
 
-        // Fix RCE vulnerability of log4j2
-        res.addDefault("-Djava.rmi.server.useCodebaseOnly=", "true");
-        res.addDefault("-Dcom.sun.jndi.rmi.object.trustURLCodebase=", "false");
-        res.addDefault("-Dcom.sun.jndi.cosnaming.object.trustURLCodebase=", "false");
-
-        String formatMsgNoLookups = res.addDefault("-Dlog4j2.formatMsgNoLookups=", "true");
+        String formatMsgNoLookups = appendProtectionDefaults(res);
         if (isUsingLog4j() && (options.isEnableDebugLogOutput() || !"-Dlog4j2.formatMsgNoLookups=false".equals(formatMsgNoLookups))) {
             res.addDefault("-Dlog4j.configurationFile=", FileUtils.getAbsolutePath(getLog4jConfigurationFile()));
         }
@@ -189,50 +243,8 @@ public class DefaultLauncher extends Launcher {
             final boolean is64bit = options.getJava().getBits() == Bits.BIT_64;
 
             if (!options.isNoGeneratedOptimizingJVMArgs()) {
-                res.addUnstableDefault("UnlockExperimentalVMOptions", true);
-                res.addUnstableDefault("UnlockDiagnosticVMOptions", true);
-
-                // Using G1GC with its settings by default
-                if (javaVersion >= 8
-                        && res.noneMatch(arg -> "-XX:-UseG1GC".equals(arg) || (arg.startsWith("-XX:+Use") && arg.endsWith("GC")))) {
-                    res.addUnstableDefault("UseG1GC", true);
-                    res.addUnstableDefault("G1MixedGCCountTarget", "5");
-                    res.addUnstableDefault("G1NewSizePercent", "20");
-                    res.addUnstableDefault("G1ReservePercent", "20");
-                    res.addUnstableDefault("MaxGCPauseMillis", "50");
-                    res.addUnstableDefault("G1HeapRegionSize", "32m");
-                }
-
-                res.addUnstableDefault("OmitStackTraceInFastThrow", false);
-
-                // JIT Options
-                if (javaVersion <= 8) {
-                    res.addUnstableDefault("MaxInlineLevel", "15");
-                }
-                if (is64bit && SystemInfo.getTotalMemorySize() > 4L * 1024 * 1024 * 1024) {
-                    res.addUnstableDefault("DontCompileHugeMethods", false);
-                    res.addUnstableDefault("MaxNodeLimit", "240000");
-                    res.addUnstableDefault("NodeLimitFudgeFactor", "8000");
-                    res.addUnstableDefault("TieredCompileTaskTimeout", "10000");
-                    res.addUnstableDefault("ReservedCodeCacheSize", "400M");
-                    if (javaVersion >= 9) {
-                        res.addUnstableDefault("NonNMethodCodeHeapSize", "12M");
-                        res.addUnstableDefault("ProfiledCodeHeapSize", "194M");
-                    }
-
-                    if (javaVersion >= 8) {
-                        res.addUnstableDefault("NmethodSweepActivity", "1");
-                    }
-                }
-
-                if (is64bit && (javaVersion >= 25 && javaVersion <= 26)) {
-                    res.addUnstableDefault("UseCompactObjectHeaders", true);
-                }
-
-                // CVE-2026-114938
-                if (Base64Utils.shouldDisableBase64Intrinsics(options.getJava().getInfo())) {
-                    res.addUnstableDefault("UseBASE64Intrinsics", false);
-                }
+                appendJvmTuning(res, javaVersion, is64bit, SystemInfo.getTotalMemorySize() > 4L * 1024 * 1024 * 1024,
+                        Base64Utils.shouldDisableBase64Intrinsics(options.getJava().getInfo()));
 
                 // As 32-bit JVM allocate 320KB for stack by default rather than 64-bit version allocating 1MB,
                 // causing Minecraft 1.13 crashed accounting for java.lang.StackOverflowError.

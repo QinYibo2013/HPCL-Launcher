@@ -23,6 +23,7 @@ inline S quote(const S& s){
 struct Runtime {
     S exe,vendor,build,arch,source;
     int major=0;
+    bool hotspot=false;
     S summary()const{return source+L" · "+vendor+L" "+build+L" · "+arch+L"\r\n"+exe;}
 };
 inline std::string property(const std::string& data,const std::string& key){
@@ -83,6 +84,8 @@ inline bool probe(Runtime& r,HANDLE cancel){
     if(!GetExitCodeProcess(proc,&exitCode)||exitCode!=0||property(data,"sun.arch.data.model")!="64")return false;
     auto ver=property(data,"java.specification.version");
     if(ver.rfind("1.",0)==0)ver.erase(0,2);
+    auto vm=property(data,"java.vm.name");
+    r.hotspot=vm.find("HotSpot")!=std::string::npos||vm.find("OpenJDK 64-Bit Server VM")!=std::string::npos;
     r.major=atoi(ver.c_str());r.vendor=wide(property(data,"java.vendor"));
     r.build=wide(property(data,"java.runtime.version"));r.arch=wide(property(data,"os.arch"));
     return r.major>0&&r.major<256&&!r.build.empty()&&!r.vendor.empty()&&(r.arch==L"amd64"||r.arch==L"x86_64");
@@ -241,6 +244,17 @@ inline void runGame(const Package& p,const Runtime& game,const S& user,HANDLE ca
         {L"resolution_width",L"854"},{L"resolution_height",L"480"}};
     std::vector<S> args;
     for(auto& arg:p.jvm)args.push_back(expand(arg,vars));
+    if(game.hotspot) {
+        MEMORYSTATUSEX memory{}; memory.dwLength=sizeof(memory);
+        bool large=GlobalMemoryStatusEx(&memory)&&memory.ullTotalPhys>4ULL*1024*1024*1024;
+        int profile=game.major==8?0:((game.major==25||game.major==26)?4:2);
+        const auto& flags=p.tuning[profile+(large?1:0)];
+        args.insert(args.end(),flags.begin(),flags.end());
+        // Conservative x64 setting for affected release lines, including patched builds.
+        if(game.major>=17&&game.major<=27)args.push_back(L"-XX:-UseBASE64Intrinsics");
+    }
+    if(game.major==16)args.push_back(L"--illegal-access=permit");
+    if(game.major==24||game.major==25)args.push_back(L"--sun-misc-unsafe-memory-access=allow");
     args.push_back(p.mainClass);
     for(auto& arg:p.arguments)args.push_back(expand(arg,vars));
     if(p.mainClass.empty() || p.mainClass.rfind(L"org.jackhuang.hmcl.",0)==0 || p.mainClass.rfind(L"javafx.",0)==0)

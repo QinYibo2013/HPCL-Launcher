@@ -132,6 +132,7 @@ struct Package {
     S exe,title,game,loader,root,policy,jvmArgs,gameArgs;
     S mainClass,version,assetIndex,releaseType,launcherVersion;
     std::vector<S> jvm,arguments,classpath;
+    std::vector<S> tuning[6];
     S gameDir() const {return portable?parent(exe)+L"\\.minecraft":root+L"\\game";}
     S location(const S& name) const {
         return name.rfind(L"game\\",0)==0?gameDir()+L"\\"+name.substr(5):root+L"\\"+name;
@@ -163,6 +164,7 @@ struct Package {
             while(count--)values.push_back(c.text());
         };
         strings(jvm);strings(arguments);strings(classpath);
+        for(auto& flags:tuning)strings(flags);
         for(auto& item:classpath){
             safePath(item);
             if((item!=L"client.jar"&&item.rfind(L"libraries/",0)!=0)||item.find(L';')!=S::npos)fail(L"类路径无效");

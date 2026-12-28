@@ -19,6 +19,7 @@ package org.jackhuang.hmcl.ui.export;
 
 import com.google.gson.*;
 import org.jackhuang.hmcl.util.gson.JsonUtils;
+import org.jackhuang.hmcl.util.platform.CommandBuilder;
 import org.jackhuang.hmcl.game.*;
 import org.jackhuang.hmcl.util.StringUtils;
 import java.util.zip.ZipEntry;
@@ -135,9 +136,12 @@ final class CompatPackage {
         }
         Arguments a=Objects.requireNonNullElseGet(v.arguments(), Arguments::new);
         p.readArgs(DefaultLauncher.rewriteUnsafeBootstrapLauncherIgnoreList(instance, v,
-                java.util.Objects.requireNonNullElse(a.jvm(), List.<Argument>of()), paths), p.vm);
-        if (p.vm.stream().noneMatch(x -> x.startsWith("-Dlog4j2.formatMsgNoLookups=")))
-            p.vm.add("-Dlog4j2.formatMsgNoLookups=true");
+                Objects.requireNonNullElse(a.jvm(), Arguments.DEFAULT_JVM_ARGUMENTS), paths), p.vm);
+        CommandBuilder protectedArgs = new CommandBuilder();
+        protectedArgs.addAllWithoutParsing(p.vm);
+        DefaultLauncher.appendProtectionDefaults(protectedArgs);
+        var defaults = protectedArgs.asList();
+        p.vm.addAll(defaults.subList(p.vm.size(), defaults.size()));
         if(p.vm.stream().noneMatch(x->x.startsWith("-Djava.library.path=")))
             p.vm.add("-Djava.library.path=${natives_directory}");
         if(!p.vm.contains("${classpath}"))Collections.addAll(p.vm,"-cp","${classpath}");
@@ -162,6 +166,15 @@ final class CompatPackage {
                 throw new IOException("游戏元数据包含固定账户参数，已中止打包");
         }
         return p;
+    }
+
+    /// Serialize only additional defaults. Respect user-supplied memory and GC settings.
+    List<String> tuning(int javaMajor, boolean largeMemory) {
+        var builder = new CommandBuilder();
+        builder.addAllWithoutParsing(vm);
+        DefaultLauncher.appendJvmTuning(builder, javaMajor, true, largeMemory, false);
+        var flags = builder.asList();
+        return flags.subList(vm.size(), flags.size());
     }
 
     private void add(String name,Path path)throws IOException{
@@ -378,6 +391,10 @@ final class CompatPackage {
         fields(table,vm);
         fields(table,args);
         fields(table,cp);
+                for (int major : new int[] { 8, 17, 25 }) {
+                    fields(table, tuning(major, false));
+                    fields(table, tuning(major, true));
+                }
         if(files.size()>120000)throw new IOException("游戏文件过多");
         table.writeInt(portable ? 1 : 0);
         table.writeInt(minimum);

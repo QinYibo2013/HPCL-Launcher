@@ -48,6 +48,9 @@ public class Fixture {
             accessor.setAccessible(true);
             var args = ((CommandBuilder)accessor.invoke(command)).asList();
             int cp = args.indexOf("-cp");
+            for (String flag : java.util.List.of("-XX:+UseG1GC", "-XX:G1ReservePercent=20", "-XX:MaxGCPauseMillis=50"))
+                if (!plan.tuning(25, false).contains(flag) || !args.contains(flag))
+                    throw new AssertionError("JVM tuning mismatch: " + flag);
             if (cp < 0 || !args.contains(expectedMain) || !expectedMain.equals(plan.mainClass)
                     || !args.contains("ProbeUser") || !plan.args.contains("${auth_player_name}") || plan.minimum != 25
                     || !plan.vm.contains("${classpath}") || !args.contains("--uuid") || !plan.args.contains("--uuid"))

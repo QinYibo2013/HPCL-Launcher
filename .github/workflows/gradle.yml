@@ -28,6 +28,9 @@ jobs:
           HPCL_BUILD_MICROSOFT_CLIENT_ID: ${{ secrets.HPCL_BUILD_MICROSOFT_CLIENT_ID }}
         run: |
           set -euo pipefail
+          python3 -m py_compile tools/hmcl_sync.py
+          python3 tools/hmcl_sync.py --tag v3.17.3 --commit b81196481bdbc4d1efe5c7dcb5fe5ab0dc35d6ce --prepare
+          git diff --cached --exit-code
           # Only the public application identifier from HPCL's pinned registration.
           if [[ -z "$HPCL_BUILD_MICROSOFT_CLIENT_ID" ]]; then
             HPCL_BUILD_MICROSOFT_CLIENT_ID=$(curl -fsSL --retry 2 'https://raw.githubusercontent.com/QinYibo2013/HPCL-Launcher/b542ba33adfe2578cec11f64e6ec5cfc11614578/config/review-app-id.txt' | tr -d '\r\n')
@@ -44,6 +47,10 @@ jobs:
           jar, = glob.glob('HMCL/build/libs/HPCL-*.jar')
           with zipfile.ZipFile(jar) as z:
               props = z.read('assets/hmcl.properties').decode().splitlines()
+              assert 'hpcl.core.sha=b81196481bdbc4d1efe5c7dcb5fe5ab0dc35d6ce' in props
+              assert 'hpcl.core.version=3.17.3' in props
+              assert 'META-INF/HMCL-LICENSE.txt' in z.namelist()
+              assert b'HPCLD03!' in z.read('assets/hpcl-compat.exe')
               if 'hmcl.microsoft.auth.id=' + os.environ['HPCL_BUILD_MICROSOFT_CLIENT_ID'] not in props:
                   raise SystemExit('Microsoft client ID packaging failed')
               for p in ('assets/hpcl-compat.exe','assets/instance-bootstrap.exe'):
@@ -67,6 +74,11 @@ jobs:
           path: fixture/*.exe
           retention-days: 1
 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: HPCL-JAR
+          path: HMCL/build/libs/HPCL-*.jar
+          archive: false
   smoke:
     needs: package
     runs-on: windows-latest
