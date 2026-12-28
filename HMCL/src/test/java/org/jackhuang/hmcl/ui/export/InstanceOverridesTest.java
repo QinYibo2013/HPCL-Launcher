@@ -54,7 +54,11 @@ class InstanceOverridesTest {
         try (var zip = FileSystems.newFileSystem(pack)) {
             Path root = zip.getPath("/client-overrides");
             assertFalse(Files.exists(root.resolve("mods/demo.jar")));
-            assertTrue(Files.readString(zip.getPath("/modrinth.index.json")).contains(hash));
+            String exported = Files.readString(zip.getPath("/modrinth.index.json"));
+            assertTrue(exported.contains(hash));
+            var parsed = org.jackhuang.hmcl.util.gson.JsonUtils.GSON.fromJson(exported,
+                    org.jackhuang.hmcl.modpack.modrinth.ModrinthManifest.class);
+            assertNull(parsed.getFiles().get(0).env());
             assertEquals("guiScale:3", Files.readString(root.resolve("options.txt")).strip());
             Path world = root.resolve("saves/中文 world");
             assertEquals("TERRAIN", Files.readString(world.resolve("region/r.0.-1.mca")));

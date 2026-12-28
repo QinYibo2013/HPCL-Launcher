@@ -377,6 +377,7 @@ public final class FetchTaskTest {
         /// Handles one HTTP exchange.
         void handle(HttpExchange exchange) throws IOException;
     }
+
     private static DownloadCandidates candidates(URI uri, int retry) {
         return DownloadCandidates.of(new DownloadCandidate(org.glavo.url.WebURL.parse(uri.toString()), null, retry, null, null));
     }

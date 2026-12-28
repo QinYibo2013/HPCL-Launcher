@@ -74,8 +74,10 @@ final class InstanceOverrides {
                 if (Set.of("client", "server").contains(side)
                         && Set.of("required", "optional", "unsupported").contains(value)) env.put(side, value);
             });
+            // An omitted environment means both sides. When present, the index must specify a client policy.
+            if (file.env() != null && !env.containsKey("client")) continue;
             downloads.put(relative, new ModrinthManifest.File(relative, Map.of("sha512", hash),
-                    env, urls, file.fileSize()));
+                    file.env() == null ? null : env, urls, file.fileSize()));
             Files.deleteIfExists(archive.getPath("/client-overrides").resolve(relative));
         }
         var result = new ModrinthManifest("minecraft", 1, generated.getVersionId(), generated.getName(), "",
