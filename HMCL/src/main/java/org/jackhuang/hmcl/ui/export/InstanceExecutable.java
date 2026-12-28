@@ -127,7 +127,7 @@ public final class InstanceExecutable {
 
         @Override
         public Node createPage(WizardController controller, int step, SettingsMap map) {
-            Path game = repository.getRunDirectory(version);
+            Path game = repository.require(version).getRunDirectory();
             JFXButton next = new JFXButton("开始打包");
             next.getStyleClass().add("dialog-accept");
             JFXButton cancel = new JFXButton("取消");
@@ -151,20 +151,19 @@ public final class InstanceExecutable {
             name.setAccessibleText("整合包名称");
             release.setAccessibleText("整合包版本");
             location.setAccessibleText("输出位置");
-            String minecraft = repository.getGameVersion(version).orElse(version);
-            var analyzer = org.jackhuang.hmcl.download.LibraryAnalyzer.analyze(
-                    repository.getResolvedPreservingPatchesVersion(version), minecraft);
+            String minecraft = repository.require(version).getVersion().toString();
+            var analyzer = repository.require(version).getAnalyzer();
             List<String> components = new ArrayList<>(List.of("Minecraft " + minecraft));
             for (var mark : analyzer) {
-                if (mark.getLibraryId().equals("game")) continue;
-                String component = switch (mark.getLibraryId()) {
+                if (mark.componentType().getPatchId().equals("game")) continue;
+                String component = switch (mark.componentType().getPatchId()) {
                     case "fabric" -> "Fabric";
                     case "quilt" -> "Quilt";
                     case "forge" -> "Forge";
                     case "neoforge" -> "NeoForge";
-                    default -> mark.getLibraryId();
+                    default -> mark.componentType().getPatchId();
                 };
-                components.add(component + " " + mark.getLibraryVersion());
+                components.add(component + " " + mark.version());
             }
             JFXCheckBox base = new JFXCheckBox("游戏本体    " + String.join(" · ", components));
             base.setSelected(true);
@@ -291,7 +290,7 @@ public final class InstanceExecutable {
                 boolean cropValue = crop.isSelected();
                 int generation = ++previewGeneration;
                 int kind = iconMode.getSelectionModel().getSelectedIndex();
-                @Nullable Path file = kind == 1 ? repository.getVersionIconFile(version).orElse(null) : chosen.get();
+                @Nullable Path file = kind == 1 ? repository.require(version).getIconFile() : chosen.get();
                 exeIcon = null;
                 preview.setImage(null);
                 pending.set(true);
@@ -300,7 +299,7 @@ public final class InstanceExecutable {
                     validation.setText(kind == 1 ? "实例未设置本地图标，请选择图片或恢复默认。" : "请选择图标文件。");
                     return;
                 }
-                @Nullable javafx.scene.image.Image fallback = kind == 1 && file == null ? repository.getVersionIconImage(version) : null;
+                @Nullable javafx.scene.image.Image fallback = kind == 1 && file == null ? repository.require(version).getIconImage() : null;
                 int width = fallback == null ? 0 : (int)fallback.getWidth();
                 int height = fallback == null ? 0 : (int)fallback.getHeight();
                 int[] pixels = new int[width * height];
@@ -357,7 +356,7 @@ public final class InstanceExecutable {
             next.setOnAction(event -> {
                     try {
                         String id = name.getText().strip();
-                        if (id.length() > 100 || !HMCLGameRepository.isValidVersionId(id) || !safeName(id))
+                        if (id.length() > 100 || !HMCLGameRepository.isValidInstanceId(id) || !safeName(id))
                             throw new IllegalArgumentException("请输入有效的包名");
                         String packVersion = release.getText().strip();
                         if (packVersion.isEmpty() || packVersion.length() > 64 || packVersion.chars().anyMatch(Character::isISOControl))
@@ -607,17 +606,16 @@ public final class InstanceExecutable {
                                @Nullable String language, ExportProgress progress) throws Exception {
         progress.phase("正在分析游戏实例");
         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
-        var analyzer = org.jackhuang.hmcl.download.LibraryAnalyzer.analyze(
-                repository.getResolvedPreservingPatchesVersion(version), repository.getGameVersion(version).orElse(null));
+        var analyzer = repository.require(version).getAnalyzer();
         if (!compat) for (var component : analyzer) {
-            if (!Set.of("game", "forge", "neoforge", "fabric", "quilt").contains(component.getLibraryId()))
-                throw new IOException("Modrinth 清单无法重建此组件：" + component.getLibraryId());
+            if (!Set.of("game", "forge", "neoforge", "fabric", "quilt").contains(component.componentType().getPatchId()))
+                throw new IOException("Modrinth 清单无法重建此组件：" + component.componentType().getPatchId());
         }
         progress.phase("正在检查游戏文件");
         List<String> allowed = new ArrayList<>();
         // An empty whitelist means "include everything" to the legacy exporter.
         allowed.add("/");
-        Path root = repository.getRunDirectory(version);
+        Path root = repository.require(version).getRunDirectory();
         for (String relative : contents.files()) {
             progress.file(relative);
             String[] parts = relative.split("/", -1);
@@ -642,7 +640,7 @@ public final class InstanceExecutable {
             progress.phase(compat ? "正在准备实例文件容器" : "正在检查依赖并压缩整合包");
             if (compat) {
                 try (var empty = new ZipOutputStream(Files.newOutputStream(pack))) { empty.finish(); }
-            } else new ModrinthModpackExportTask(repository, version, info, pack).execute();
+            } else new ModrinthModpackExportTask(repository.require(version), info, pack).execute();
             progress.phase(compat ? "正在处理所选配置和附加文件" : "正在处理模组、资源包及所选文件");
             InstanceOverrides.add(pack, repository.getVersionRoot(version), root, includeSettings, world, contents, !compat, language, progress);
             Path temporary = Files.createTempFile(output.getParent(), ".hpcl-", ".tmp");
@@ -650,7 +648,7 @@ public final class InstanceExecutable {
                 @Nullable CompatPackage spec = null;
                 if (compat) {
                     progress.phase("正在检查模组、资源包及游戏依赖，生成启动配置");
-                    var settings = repository.getEffectiveGameSettings(version);
+                    var settings = repository.getEffectiveGameSettings(new org.jackhuang.hmcl.game.GameInstanceID(version));
                     spec = CompatPackage.describe(repository, version, contents,
                             settings.getInheritable(org.jackhuang.hmcl.setting.GameSettings::jvmOptionsProperty),
                             settings.getInheritable(org.jackhuang.hmcl.setting.GameSettings::gameArgumentsProperty),
@@ -738,7 +736,7 @@ public final class InstanceExecutable {
     }
 
     /// Appends a fixed-name archive to the native bootstrap. A JAR receives HPCL's normal native launcher prefix.
-    private static void write(Path launcher, Path pack, @Nullable Path runtime, String strategy, boolean portable, Path output, ExeIcon icon, ExportProgress progress) throws IOException {
+    static void write(Path launcher, Path pack, @Nullable Path runtime, String strategy, boolean portable, Path output, ExeIcon icon, ExportProgress progress) throws IOException {
         progress.phase("正在处理 EXE 图标");
         try (var raw = new BufferedOutputStream(Files.newOutputStream(output))) {
             try (var stub = Objects.requireNonNull(ExeIcon.class.getResourceAsStream("/assets/instance-bootstrap.exe"))) {

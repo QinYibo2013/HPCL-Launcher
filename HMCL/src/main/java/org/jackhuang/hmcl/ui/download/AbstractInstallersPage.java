@@ -17,6 +17,7 @@
  */
 package org.jackhuang.hmcl.ui.download;
 
+
 import com.jfoenix.controls.JFXButton;
 import com.jfoenix.controls.JFXTextField;
 import javafx.beans.property.BooleanProperty;
@@ -31,7 +32,8 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import org.jackhuang.hmcl.download.DownloadProvider;
-import org.jackhuang.hmcl.download.LibraryAnalyzer;
+import org.jackhuang.hmcl.game.GameComponentAnalyzer;
+import org.jackhuang.hmcl.game.GameComponentType;
 import org.jackhuang.hmcl.ui.Controllers;
 import org.jackhuang.hmcl.ui.InstallerItem;
 import org.jackhuang.hmcl.ui.SVG;
@@ -61,12 +63,12 @@ public abstract class AbstractInstallersPage extends Control implements WizardPa
 
         for (InstallerItem library : group.getLibraries()) {
             String libraryId = library.getLibraryId();
-            if (libraryId.equals(LibraryAnalyzer.LibraryType.MINECRAFT.getPatchId())) continue;
+            if (libraryId.equals(GameComponentType.GAME.getPatchId())) continue;
             library.setOnInstall(() -> {
                 if (!Boolean.TRUE.equals(state().getShownTips().get(FABRIC_QUILT_API_TIP))
-                        && (LibraryAnalyzer.LibraryType.FABRIC_API.getPatchId().equals(libraryId)
-                        || LibraryAnalyzer.LibraryType.QUILT_API.getPatchId().equals(libraryId)
-                        || LibraryAnalyzer.LibraryType.LEGACY_FABRIC_API.getPatchId().equals(libraryId))) {
+                        && (GameComponentType.FABRIC_API.getPatchId().equals(libraryId)
+                        || GameComponentType.QUILT_API.getPatchId().equals(libraryId)
+                        || GameComponentType.LEGACY_FABRIC_API.getPatchId().equals(libraryId))) {
                     Controllers.dialog(new MessageDialogPane.Builder(
                             i18n("install.installer.fabric-quilt-api.warning", i18n("install.installer." + libraryId)),
                             i18n("message.warning"),

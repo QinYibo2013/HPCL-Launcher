@@ -12,11 +12,13 @@
   <a href="https://github.com/KJLLin/HPCL-Launcher">上游项目</a>
 </p>
 
-HPCL 是一款独立的 Minecraft: Java Edition 启动器。它基于 [HMCL](https://github.com/HMCL-dev/HMCL) 3.16.4，使用 JavaFX 构建界面，交互设计参考 [PCL2](https://github.com/Meloong-Git/PCL)。这里是 [KJLLin/HPCL-Launcher](https://github.com/KJLLin/HPCL-Launcher) 的协作 fork，由 [QinYibo2013](https://github.com/QinYibo2013) 维护。
+HPCL 是一款独立的 Minecraft: Java Edition 启动器。它基于 [HMCL](https://github.com/HMCL-dev/HMCL) [3.17.3](https://github.com/HMCL-dev/HMCL/commit/b81196481bdbc4d1efe5c7dcb5fe5ab0dc35d6ce)，使用 JavaFX 构建界面，交互设计参考 [PCL2](https://github.com/Meloong-Git/PCL)。这里是 [KJLLin/HPCL-Launcher](https://github.com/KJLLin/HPCL-Launcher) 的协作 fork，由 [QinYibo2013](https://github.com/QinYibo2013) 维护。
 
 > **选择下载版本**　请认准标题中的版本号和代码提交。标有 `Ownership Review` 的独立送审包仅供审核，与本分支的功能和账户规则不同。
 
 ## main 开发构建 · 单文件游戏
+
+主程序与标准模式使用同一份启动器代码。兼容模式在导出时使用同一套实例解析、类路径排序和 JVM 参数生成逻辑，运行时由原生外壳选择 Java、校验文件并直接启动游戏。详见[内核同步记录](docs/HMCL-AUTOMATION.md)。
 
 1. 用新版启动器重新导出。原来的游戏 EXE 内含旧程序，不会自动更新。在「版本管理 → 管理 → 打包为单个文件」默认选中「Windows 兼容模式（独立直启）」。标准模式仍会打开 HPCL。
 2. 勾选「在包内添加对应版本的 Java」后，启动器查找已校验的 Temurin 压缩包，必要时从 Adoptium 下载 Windows x64 发行包并校验 SHA-256。为避免复制个人证书和设置，不会直接复制已安装的 Java 目录。请保留发行包许可证。
@@ -30,7 +32,7 @@ HPCL 是一款独立的 Minecraft: Java Edition 启动器。它基于 [HMCL](htt
 
 推荐使用带 JavaFX 的 Java 21，最低 Java 17。发布包已内置微软登录所需的 HPCL 公共客户端 ID，无需自己申请或填写。首次登录仍需在微软官方页面授权，游戏所有权由 Minecraft 服务验证。CurseForge 需要单独配置。
 
-本版已接入 HMCL 3.17.3 的游戏启动、实例清单解析和部分网络处理，完整内核迁移仍在进行。Windows 兼容模式会先检查 Java，再准备游戏文件。进入「版本管理 → 管理 → 打包为单个文件」可选择模式、图标与便携 Java。Windows 7、10、11 真机与实际游戏启动仍待验证。
+此旧预发布版仅接入 HMCL 3.17.3 的游戏启动、实例清单解析和部分网络处理，该标签不包含 main 的完整迁移。Windows 兼容模式会先检查 Java，再准备游戏文件。进入「版本管理 → 管理 → 打包为单个文件」可选择模式、图标与便携 Java。Windows 7、10、11 真机与实际游戏启动仍待验证。
 
 协作版请从上方链接更新。内置更新检查仍指向 KJLLin 上游。
 
@@ -129,6 +131,6 @@ cd HPCL-Launcher
 
 感谢 [KJLLin](https://github.com/KJLLin/HPCL-Launcher)、[HMCL 开发团队](https://github.com/HMCL-dev/HMCL)、[PCL2](https://github.com/Meloong-Git/PCL) 及所有贡献者。界面使用 [JavaFX](https://openjfx.io/)、[JFoenix](https://github.com/sshahine/JFoenix) 和 [fxsvgimage](https://github.com/Glavo/fxsvgimage) 等开源项目。
 
-本项目按 [GNU GPL v3.0](LICENSE) 分发。再分发时请保留版权与许可声明，并按许可证提供对应源码。
+本项目按 [GNU GPL v3.0](LICENSE) 分发。来自 HMCL 的代码另有[上游许可与附加条款](docs/HMCL-LICENSE.txt)。再分发时请保留版权与许可声明，并按许可证提供对应源码。
 
 Minecraft 是 Mojang Studios 的商标。HPCL 是独立社区项目，与 Mojang Studios、Microsoft 无隶属或背书关系，也不代表 HMCL 或 PCL2 官方。请使用合法取得的游戏及资源。

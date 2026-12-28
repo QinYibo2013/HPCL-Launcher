@@ -17,13 +17,15 @@
  */
 package org.jackhuang.hmcl.ui.versions;
 
+
 import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.control.Skin;
 import javafx.stage.FileChooser;
-import org.jackhuang.hmcl.download.LibraryAnalyzer;
+import org.jackhuang.hmcl.game.GameComponentAnalyzer;
+import org.jackhuang.hmcl.game.GameComponentType;
 import org.jackhuang.hmcl.game.HMCLGameRepository;
-import org.jackhuang.hmcl.game.Version;
+import org.jackhuang.hmcl.game.GameInstanceManifest;
 import org.jackhuang.hmcl.task.Schedulers;
 import org.jackhuang.hmcl.task.Task;
 import org.jackhuang.hmcl.task.TaskExecutor;
@@ -45,7 +47,7 @@ import static org.jackhuang.hmcl.util.i18n.I18n.i18n;
 public class InstallerListPage extends ListPageBase<InstallerItem> implements VersionPage.GameInstanceLoadable {
     private HMCLGameRepository repository;
     private String versionId;
-    private Version version;
+    private GameInstanceManifest version;
     private String gameVersion;
 
     {
@@ -64,13 +66,13 @@ public class InstallerListPage extends ListPageBase<InstallerItem> implements Ve
     public void loadInstance(HMCLGameRepository repository, String instanceId) {
         this.repository = repository;
         this.versionId = instanceId;
-        this.version = repository.getVersion(instanceId);
+        this.version = repository.require(instanceId).getManifest();
         this.gameVersion = null;
 
         CompletableFuture.supplyAsync(() -> {
             gameVersion = repository.getGameVersion(version).orElse(null);
 
-            return LibraryAnalyzer.analyze(repository.getResolvedPreservingPatchesVersion(instanceId), gameVersion);
+            return repository.require(instanceId).getAnalyzer();
         }).thenAcceptAsync(analyzer -> {
             itemsProperty().clear();
 
@@ -85,12 +87,12 @@ public class InstallerListPage extends ListPageBase<InstallerItem> implements Ve
                     continue;
                 }
 
-                String libraryVersion = analyzer.getVersion(libraryId).orElse(null);
+                String libraryVersion = analyzer.getVersion(GameComponentType.fromPatchId(libraryId));
 
                 if (libraryVersion != null) {
                     item.versionProperty().set(new InstallerItem.InstalledState(
                             libraryVersion,
-                            analyzer.getLibraryStatus(libraryId) != LibraryAnalyzer.LibraryMark.LibraryStatus.CLEAR,
+                            !analyzer.isClear(GameComponentType.fromPatchId(libraryId)),
                             false
                     ));
                 } else {
@@ -101,9 +103,8 @@ public class InstallerListPage extends ListPageBase<InstallerItem> implements Ve
                     Controllers.getDecorator().startWizard(new UpdateInstallerWizardProvider(repository, gameVersion, version, libraryId, libraryVersion));
                 });
 
-                item.setOnRemove(() -> repository.getDependency().removeLibraryAsync(version, libraryId)
-                        .thenComposeAsync(repository::saveAsync)
-                        .withComposeAsync(repository.refreshVersionsAsync())
+                item.setOnRemove(() -> repository.getDependency().updateInstanceAsync(version.id(),
+                            published -> repository.getDependency().removeComponentAsync(published, GameComponentType.fromPatchId(libraryId)))
                         .withRunAsync(Schedulers.javafx(), () -> loadInstance(this.repository, this.versionId))
                         .start());
 
@@ -111,21 +112,20 @@ public class InstallerListPage extends ListPageBase<InstallerItem> implements Ve
             }
 
             // other third-party libraries which are unable to manage.
-            for (LibraryAnalyzer.LibraryMark mark : analyzer) {
-                String libraryId = mark.getLibraryId();
-                String libraryVersion = mark.getLibraryVersion();
+            for (GameComponentAnalyzer.Mark mark : analyzer) {
+                String libraryId = mark.componentType().getPatchId();
+                String libraryVersion = mark.version();
                 if ("mcbbs".equals(libraryId))
                     continue;
 
                 // we have done this library above.
-                if (LibraryAnalyzer.LibraryType.fromPatchId(libraryId) != null)
+                if (getItems().stream().anyMatch(existing -> existing.getLibraryId().equals(libraryId)))
                     continue;
 
                 InstallerItem installerItem = new InstallerItem(libraryId, InstallerItem.Style.LIST_ITEM);
                 installerItem.versionProperty().set(new InstallerItem.InstalledState(libraryVersion, false, false));
-                installerItem.setOnRemove(() -> repository.getDependency().removeLibraryAsync(version, libraryId)
-                        .thenComposeAsync(repository::saveAsync)
-                        .withComposeAsync(repository.refreshVersionsAsync())
+                installerItem.setOnRemove(() -> repository.getDependency().updateInstanceAsync(version.id(),
+                            published -> repository.getDependency().removeComponentAsync(published, GameComponentType.fromPatchId(libraryId)))
                         .withRunAsync(Schedulers.javafx(), () -> loadInstance(this.repository, this.versionId))
                         .start());
 
@@ -142,9 +142,8 @@ public class InstallerListPage extends ListPageBase<InstallerItem> implements Ve
     }
 
     private void doInstallOffline(Path file) {
-        Task<?> task = repository.getDependency().installLibraryAsync(version, file)
-                .thenComposeAsync(repository::saveAsync)
-                .thenComposeAsync(repository.refreshVersionsAsync());
+        Task<?> task = repository.getDependency().updateInstanceAsync(version.id(),
+                published -> repository.getDependency().installComponentLocalAsync(published, file));
         task.setName(i18n("install.installer.install_offline"));
         TaskExecutor executor = task.executor(new TaskListener() {
             @Override

@@ -164,7 +164,7 @@ public final class ExportWizardProvider implements WizardProvider {
 
             @Override
             public void execute() {
-                dependency = new McbbsModpackExportTask(repository, version, exportInfo, modpackFile);
+                dependency = new McbbsModpackExportTask(repository.require(version), exportInfo, modpackFile);
             }
 
             @Override
@@ -184,7 +184,7 @@ public final class ExportWizardProvider implements WizardProvider {
 
             @Override
             public void execute() {
-                GameSettings.Effective setting = repository.getEffectiveGameSettings(version);
+                GameSettings.Effective setting = repository.require(version).getEffectiveSettings();
                 dependency = new MultiMCModpackExportTask(repository, version, exportInfo.getWhitelist(),
                         new MultiMCInstanceConfiguration(
                                 "OneSix",
@@ -232,7 +232,7 @@ public final class ExportWizardProvider implements WizardProvider {
 
             @Override
             public void execute() {
-                dependency = new ServerModpackExportTask(repository, version, exportInfo, modpackFile);
+                dependency = new ServerModpackExportTask(repository.require(version), exportInfo, modpackFile);
             }
 
             @Override
@@ -253,8 +253,7 @@ public final class ExportWizardProvider implements WizardProvider {
             @Override
             public void execute() {
                 dependency = new ModrinthModpackExportTask(
-                        repository,
-                        version,
+                        repository.require(version),
                         exportInfo,
                         modpackFile
                 );

@@ -1497,12 +1497,12 @@ public final class ThemePackManager {
             List<Path> temporaryFiles,
             ResolvedBackground background) throws IOException {
         String url = requireNonBlank(background.networkImageUrl(), "background.url");
-        URI uri = NetworkUtils.toURI(url);
+        var uri = org.glavo.url.WebURL.parse(url);
         if (!NetworkUtils.isHttpUri(uri)) {
             throw new IOException("Theme background URL must be HTTP or HTTPS: " + url);
         }
 
-        String entryName = "assets/wallpapers/" + networkBackgroundAssetName(uri);
+        String entryName = "assets/wallpapers/" + networkBackgroundAssetName(URI.create(uri.href()));
         if (background.networkImageCachePolicy() == NetworkBackgroundImageCachePolicy.ENABLED) {
             try {
                 @Nullable Path cachedFile = new CacheFileTask(uri).run();
@@ -1535,7 +1535,7 @@ public final class ThemePackManager {
     }
 
     /// Downloads one network background into a temporary file without installing it into the persistent image cache.
-    private static void downloadNetworkBackground(URI uri, Path outputFile) throws IOException {
+    private static void downloadNetworkBackground(org.glavo.url.WebURL uri, Path outputFile) throws IOException {
         HttpURLConnection connection = NetworkUtils.resolveConnection(NetworkUtils.createHttpConnection(uri));
         try {
             int responseCode = connection.getResponseCode();

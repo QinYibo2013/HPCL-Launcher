@@ -17,7 +17,7 @@ class InstanceJavaTest {
     /// The chooser must reject an old or wrong-architecture JVM even when the path is present.
     @Test
     void checksRuntimeCompatibility() {
-        var version = new Version("Fixture").setJavaVersion(GameJavaVersion.JAVA_21);
+        var version = new GameInstanceManifest(new GameInstanceID("Fixture")).withJavaVersion(GameJavaVersion.JAVA_21);
         var game = GameVersionNumber.asGameVersion("1.21.1");
         Path binary = Path.of("Java Fixture", "bin", "java.exe");
         assertTrue(InstanceJava.compatible(JavaRuntime.of(binary,

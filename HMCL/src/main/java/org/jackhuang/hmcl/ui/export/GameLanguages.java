@@ -62,10 +62,11 @@ final class GameLanguages {
     }
 
     static List<Language> load(GameRepository repository, String id) throws IOException {
-        var version = repository.getVersion(id).resolve(repository);
+        var instance = repository.getInstance(new org.jackhuang.hmcl.game.GameInstanceID(id));
+        var version = instance.getResolvedManifest();
         var languages = new TreeMap<String, Language>(String.CASE_INSENSITIVE_ORDER);
         Set<String> codes = new LinkedHashSet<>();
-        Path client = repository.getVersionJar(version);
+        Path client = instance.getInstanceJarFile();
         if (Files.isRegularFile(client)) try (var jar = new ZipFile(client.toFile())) {
             for (String key : List.of("assets/pack.mcmeta", "pack.mcmeta")) {
                 var entry = jar.getEntry(key);
@@ -87,7 +88,7 @@ final class GameLanguages {
         }
         if (languages.isEmpty() && version.getAssetIndex() != null) {
             String index = version.getAssetIndex().getId();
-            Path file = repository.getIndexFile(id, index);
+            Path file = instance.getLayout().getAssetIndexFile(index);
             if (Files.isRegularFile(file)) {
                 var objects = JsonParser.parseString(read(Files.newInputStream(file), 32 << 20))
                         .getAsJsonObject().getAsJsonObject("objects");
@@ -97,7 +98,7 @@ final class GameLanguages {
                     if (!Set.of("pack.mcmeta", "assets/pack.mcmeta", "minecraft/pack.mcmeta").contains(entry.getKey())) continue;
                     String hash = entry.getValue().getAsJsonObject().get("hash").getAsString();
                     if (!hash.matches("[0-9a-f]{40}")) continue;
-                    Path asset = repository.getAssetDirectory(id, index).resolve("objects").resolve(hash.substring(0, 2)).resolve(hash);
+                    Path asset = instance.getLayout().getAssetDirectory().resolve("objects").resolve(hash.substring(0, 2)).resolve(hash);
                     if (Files.isRegularFile(asset)) metadata(read(Files.newInputStream(asset), LIMIT), languages);
                 }
             }

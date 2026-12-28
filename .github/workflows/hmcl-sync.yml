@@ -44,7 +44,14 @@ jobs:
           java-package: jdk+fx
       - if: steps.plan.outputs.changed == 'true'
         run: |
-          ./gradlew :HMCL:shadowJar --no-daemon
+          sudo apt-get update -qq
+          sudo apt-get install -y g++-mingw-w64-x86-64-posix cmake ninja-build
+          ./gradlew :HMCL:shadowJar :HMCLCore:compileTestJava -PbuildCompat=true --no-daemon
+          mkdir -p fixture probe
+          jar=$(realpath HMCL/build/libs/HPCL-*.jar)
+          javac -encoding UTF-8 -cp "$jar" -d probe config/instance/win7/{Fixture,GameProbe}.java
+          jar cf fixture/probe.jar -C probe sample
+          java -cp "probe:$jar" org.jackhuang.hmcl.ui.export.Fixture fixture
   propose:
     needs: report
     if: needs.report.outputs.changed == 'true' && github.event_name != 'push' && github.ref_name == github.event.repository.default_branch
@@ -84,4 +91,4 @@ jobs:
             git fetch origin "refs/heads/$BRANCH"
             test "$(git rev-parse FETCH_HEAD^{tree})" = "$EXPECTED" || { echo '已有分支内容不同，保留并等待人工处理'; exit 1; }
           fi
-          gh pr create --draft --head "$BRANCH" --base "$GITHUB_REF_NAME" --title "审查 HMCL $TAG 增量同步" --body "本次候选已通过基础编译。请核对差异及未同步项，审查通过后单独更新基线记录。报告 $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh pr create --draft --head "$BRANCH" --base "$GITHUB_REF_NAME" --title "审查 HMCL $TAG 增量同步" --body "本次候选已通过基础编译及两种导出路径的模拟实例检查。请核对差异及未同步项，审查通过后单独更新基线记录。报告 $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

@@ -24,7 +24,7 @@ import javafx.stage.FileChooser;
 import org.jackhuang.hmcl.event.Event;
 import org.jackhuang.hmcl.game.HMCLGameRepository;
 import org.jackhuang.hmcl.setting.GameSettings;
-import org.jackhuang.hmcl.setting.VersionIconType;
+import org.jackhuang.hmcl.setting.GameInstanceIconType;
 import org.jackhuang.hmcl.ui.Controllers;
 import org.jackhuang.hmcl.ui.FXUtils;
 import org.jackhuang.hmcl.ui.SVG;
@@ -48,7 +48,7 @@ public class VersionIconDialog extends DialogPane {
         this.repository = repository;
         this.versionId = versionId;
         this.onFinish = onFinish;
-        this.setting = repository.getInstanceGameSettingsOrCreate(versionId);
+        this.setting = repository.require(versionId).getSettingsOrCreate();
 
         setTitle(i18n("settings.icon"));
         FlowPane pane = new FlowPane();
@@ -56,20 +56,20 @@ public class VersionIconDialog extends DialogPane {
 
         pane.getChildren().setAll(
                 createCustomIcon(),
-                createIcon(VersionIconType.GRASS),
-                createIcon(VersionIconType.CHEST),
-                createIcon(VersionIconType.CHICKEN),
-                createIcon(VersionIconType.COMMAND),
-                createIcon(VersionIconType.APRIL_FOOLS),
-                createIcon(VersionIconType.OPTIFINE),
-                createIcon(VersionIconType.CRAFT_TABLE),
-                createIcon(VersionIconType.FABRIC),
-                createIcon(VersionIconType.LEGACY_FABRIC),
-                createIcon(VersionIconType.FORGE),
-                createIcon(VersionIconType.CLEANROOM),
-                createIcon(VersionIconType.NEO_FORGE),
-                createIcon(VersionIconType.FURNACE),
-                createIcon(VersionIconType.QUILT)
+                createIcon(GameInstanceIconType.GRASS),
+                createIcon(GameInstanceIconType.CHEST),
+                createIcon(GameInstanceIconType.CHICKEN),
+                createIcon(GameInstanceIconType.COMMAND),
+                createIcon(GameInstanceIconType.APRIL_FOOLS),
+                createIcon(GameInstanceIconType.OPTIFINE),
+                createIcon(GameInstanceIconType.CRAFT_TABLE),
+                createIcon(GameInstanceIconType.FABRIC),
+                createIcon(GameInstanceIconType.LEGACY_FABRIC),
+                createIcon(GameInstanceIconType.FORGE),
+                createIcon(GameInstanceIconType.CLEANROOM),
+                createIcon(GameInstanceIconType.NEO_FORGE),
+                createIcon(GameInstanceIconType.FURNACE),
+                createIcon(GameInstanceIconType.QUILT)
         );
     }
 
@@ -79,10 +79,10 @@ public class VersionIconDialog extends DialogPane {
         Path selectedFile = FileUtils.toPath(chooser.showOpenDialog(Controllers.getStage()));
         if (selectedFile != null) {
             try {
-                repository.setVersionIconFile(versionId, selectedFile);
+                repository.require(versionId).setIconFile(selectedFile);
 
                 if (setting != null) {
-                    setting.iconProperty().setValue(VersionIconType.DEFAULT);
+                    setting.iconProperty().setValue(GameInstanceIconType.DEFAULT);
                 }
 
                 onAccept();
@@ -102,7 +102,7 @@ public class VersionIconDialog extends DialogPane {
         return container;
     }
 
-    private Node createIcon(VersionIconType type) {
+    private Node createIcon(GameInstanceIconType type) {
         ImageView imageView = new ImageView(type.getIcon());
         imageView.setMouseTransparent(true);
         RipplerContainer container = new RipplerContainer(imageView);

@@ -1253,7 +1253,7 @@ public final class FXUtils {
     }
 
     public static Task<Image> getRemoteImageTask(List<URI> uris, int requestedWidth, int requestedHeight, boolean preserveRatio, boolean smooth) {
-        return new CacheFileTask(uris)
+        return new CacheFileTask(uris.stream().map(uri -> org.glavo.url.WebURL.parse(uri.toString())).toList())
                 .setSignificance(Task.TaskSignificance.MINOR)
                 .thenApplyAsync(file -> loadImage(file, requestedWidth, requestedHeight, preserveRatio, smooth))
                 .setSignificance(Task.TaskSignificance.MINOR);

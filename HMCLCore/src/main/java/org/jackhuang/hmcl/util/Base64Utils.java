@@ -1,20 +1,5 @@
-/*
- * Hello Minecraft! Launcher
- * Copyright (C) 2026  huangyuhui <huanghongxun2008@126.com> and contributors
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: Copyright (C) 2026 The HMCL Authors
+// SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-HMCL
 package org.jackhuang.hmcl.util;
 
 import org.jackhuang.hmcl.java.JavaInfo;
@@ -22,18 +7,9 @@ import org.jackhuang.hmcl.util.platform.Architecture;
 import org.jackhuang.hmcl.util.versioning.VersionNumber;
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Decodes basic Base64 without going through the JDK decoder, and identifies
-/// runtimes that need the Base64 intrinsics workaround.
-///
-/// `java.util.Base64` delegates to a HotSpot C2 intrinsic on x86-64 CPUs with
-/// AVX-512 VBMI. That intrinsic has a heap out-of-bounds write when the input
-/// ends with padding (CVE-2026-114938, "Java4Shell"). The decoder below is a
-/// plain Java implementation, so it never reaches the affected code path.
-///
-/// @see <a href="https://openjdk.org/groups/vulnerability/advisories/2026-11-17">OpenJDK advisory</a>
+/// Decodes basic Base64 and identifies runtimes that require the Base64 intrinsics workaround.
 @NotNullByDefault
 public final class Base64Utils {
-
     /// Decodes a string in the basic Base64 alphabet into a newly allocated byte array.
     /// A final group of two or three characters may omit padding. If present, padding
     /// must complete the group. Unused low bits of the last digit are ignored.
@@ -81,9 +57,6 @@ public final class Base64Utils {
     }
 
     /// Returns whether the game JVM should disable Base64 intrinsics for CVE-2026-114938.
-    ///
-    /// Only x86-64 runtimes at the affected versions need the flag; ARM64 and the
-    /// already-fixed releases keep the intrinsic for decoding performance.
     public static boolean shouldDisableBase64Intrinsics(JavaInfo javaInfo) {
         if (javaInfo.getPlatform().arch() != Architecture.X86_64)
             return false;

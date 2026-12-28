@@ -23,6 +23,7 @@ inline S quote(const S& s){
 struct Runtime {
     S exe,vendor,build,arch,source;
     int major=0;
+    bool hotspot=false;
     S summary()const{return source+L" · "+vendor+L" "+build+L" · "+arch+L"\r\n"+exe;}
 };
 inline std::string property(const std::string& data,const std::string& key){
@@ -83,6 +84,8 @@ inline bool probe(Runtime& r,HANDLE cancel){
     if(!GetExitCodeProcess(proc,&exitCode)||exitCode!=0||property(data,"sun.arch.data.model")!="64")return false;
     auto ver=property(data,"java.specification.version");
     if(ver.rfind("1.",0)==0)ver.erase(0,2);
+    auto vm=property(data,"java.vm.name");
+    r.hotspot=vm.find("HotSpot")!=std::string::npos||vm.find("OpenJDK 64-Bit Server VM")!=std::string::npos;
     r.major=atoi(ver.c_str());r.vendor=wide(property(data,"java.vendor"));
     r.build=wide(property(data,"java.runtime.version"));r.arch=wide(property(data,"os.arch"));
     return r.major>0&&r.major<256&&!r.build.empty()&&!r.vendor.empty()&&(r.arch==L"amd64"||r.arch==L"x86_64");
@@ -220,24 +223,42 @@ inline void runGame(const Package& p,const Runtime& game,const S& user,HANDLE ca
     if(root.find(L';')!=S::npos)fail(L"游戏路径不能包含分号");
     for(auto& path:p.classpath){
         if(!cp.empty())cp+=L';';
-        cp+=(p.portable?root+L"\\":S(L"..\\"))+path;
+        S relative=path;
+        std::replace(relative.begin(),relative.end(),L'/',L'\\');
+        cp+=root+L"\\"+relative;
     }
     S id=offlineId(user),client=root+L"\\client.jar",libs=root+L"\\libraries";
+    wchar_t language[LOCALE_NAME_MAX_LENGTH]={};
+    if(!GetUserDefaultLocaleName(language,LOCALE_NAME_MAX_LENGTH))lstrcpynW(language,L"en-US",LOCALE_NAME_MAX_LENGTH);
     std::map<S,S> vars={
+        {L"file_separator",L"\\"},{L"language",language},
         {L"auth_player_name",user},{L"auth_uuid",id},{L"auth_access_token",L"0"},{L"auth_session",L"0"},
         {L"user_type",L"legacy"},{L"user_properties",L"{}"},{L"profile_properties",L"{}"},
         {L"clientid",L""},{L"client_id",L""},{L"auth_xuid",L""},{L"xuid",L""},
-        {L"version_name",p.version},{L"version_type",L"release"},{L"profile_name",p.version},
+        {L"version_name",p.version},{L"version_type",p.releaseType},{L"profile_name",p.version},
         {L"game_directory",shortName(work)},{L"assets_root",root+L"\\assets"},{L"game_assets",root+L"\\assets"},
         {L"assets_index_name",p.assetIndex},{L"natives_directory",root+L"\\natives"},
         {L"library_directory",libs},{L"libraries_directory",libs},{L"classpath_separator",L";"},
         {L"classpath",cp},{L"primary_jar",client},{L"primary_jar_name",L"client.jar"},
-        {L"launcher_name",L"HPCL"},{L"launcher_version",L"direct2"},
+        {L"launcher_name",L"HPCL"},{L"launcher_version",p.launcherVersion},
         {L"resolution_width",L"854"},{L"resolution_height",L"480"}};
     std::vector<S> args;
     for(auto& arg:p.jvm)args.push_back(expand(arg,vars));
+    if(game.hotspot) {
+        MEMORYSTATUSEX memory{}; memory.dwLength=sizeof(memory);
+        bool large=GlobalMemoryStatusEx(&memory)&&memory.ullTotalPhys>4ULL*1024*1024*1024;
+        int profile=game.major==8?0:((game.major==25||game.major==26)?4:2);
+        const auto& flags=p.tuning[profile+(large?1:0)];
+        args.insert(args.end(),flags.begin(),flags.end());
+        // Conservative x64 setting for affected release lines, including patched builds.
+        if(game.major>=17&&game.major<=27)args.push_back(L"-XX:-UseBASE64Intrinsics");
+    }
+    if(game.major==16)args.push_back(L"--illegal-access=permit");
+    if(game.major==24||game.major==25)args.push_back(L"--sun-misc-unsafe-memory-access=allow");
     args.push_back(p.mainClass);
     for(auto& arg:p.arguments)args.push_back(expand(arg,vars));
+    if(p.mainClass.empty() || p.mainClass.rfind(L"org.jackhuang.hmcl.",0)==0 || p.mainClass.rfind(L"javafx.",0)==0)
+        fail(L"游戏主类无效，请重新导出");
     S cmd=quote(game.exe);
     for(auto& arg:args)cmd+=L" "+quote(arg);
     cancelled(cancel);

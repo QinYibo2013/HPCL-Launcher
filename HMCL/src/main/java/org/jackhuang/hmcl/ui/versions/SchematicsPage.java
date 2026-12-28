@@ -88,7 +88,7 @@ public final class SchematicsPage extends ListPageBase<SchematicsPage.Item> impl
 
     @Override
     public void loadInstance(HMCLGameRepository repository, String instanceId) {
-        this.schematicsDirectory = repository.getSchematicsDirectory(instanceId);
+        this.schematicsDirectory = repository.require(instanceId).getSchematicsDirectory();
 
         refresh();
     }
@@ -478,17 +478,17 @@ public final class SchematicsPage extends ListPageBase<SchematicsPage.Item> impl
                     addDetailItem(i18n("schematics.info.time_created"), I18n.formatDateTime(file.getTimeCreated()));
                 if (file.getTimeModified() != null && !file.getTimeModified().equals(file.getTimeCreated()))
                     addDetailItem(i18n("schematics.info.time_modified"), I18n.formatDateTime(file.getTimeModified()));
-                if (file.getRegionCount() > 0)
-                    addDetailItem(i18n("schematics.info.region_count"), String.valueOf(file.getRegionCount()));
-                if (file.getTotalVolume() > 0)
-                    addDetailItem(i18n("schematics.info.total_volume"), file.getTotalVolume());
-                if (file.getTotalBlocks() > 0)
-                    addDetailItem(i18n("schematics.info.total_blocks"), file.getTotalBlocks());
+                if (file.getRegionCount().orElse(0) > 0)
+                    addDetailItem(i18n("schematics.info.region_count"), String.valueOf(file.getRegionCount().orElse(0)));
+                if (file.getTotalVolume().orElse(0) > 0)
+                    addDetailItem(i18n("schematics.info.total_volume"), file.getTotalVolume().orElse(0));
+                if (file.getTotalBlocks().orElse(0) > 0)
+                    addDetailItem(i18n("schematics.info.total_blocks"), file.getTotalBlocks().orElse(0));
                 if (file.getEnclosingSize() != null)
                     addDetailItem(i18n("schematics.info.enclosing_size"),
-                            String.format("%d x %d x %d", (int) file.getEnclosingSize().getX(),
-                                    (int) file.getEnclosingSize().getY(),
-                                    (int) file.getEnclosingSize().getZ()));
+                            String.format("%d x %d x %d", (int) file.getEnclosingSize().x(),
+                                    (int) file.getEnclosingSize().y(),
+                                    (int) file.getEnclosingSize().z()));
 
                 addDetailItem(i18n("schematics.info.version"), file.getVersion());
             }

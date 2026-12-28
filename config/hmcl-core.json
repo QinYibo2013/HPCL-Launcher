@@ -1,18 +1,20 @@
 {
-  "version": "3.16.4",
-  "baselineSha": "fbcc17472f08e877d60d6b715734e8054e9e61ee",
+  "version": "3.17.3",
+  "baselineSha": "b81196481bdbc4d1efe5c7dcb5fe5ab0dc35d6ce",
   "reviewedSha": "b81196481bdbc4d1efe5c7dcb5fe5ab0dc35d6ce",
-  "lastSuccessfulSync": null,
-  "syncedAt": null,
-  "selectedSource": null,
-  "status": "reviewed-only",
-  "applied": [],
+  "lastSuccessfulSync": "b81196481bdbc4d1efe5c7dcb5fe5ab0dc35d6ce",
+  "syncedAt": "2026-12-28",
+  "selectedSource": "https://github.com/HMCL-dev/HMCL/commit/b81196481bdbc4d1efe5c7dcb5fe5ab0dc35d6ce",
+  "status": "integrated",
+  "applied": [
+    "HMCLCore and HMCLBoot, GameInstance snapshots and repository transactions",
+    "Java detection, JVM tuning, component installation, dependency and asset resolution",
+    "WebURL, DownloadCandidates, add-on metadata and updates, authentication and crash analysis",
+    "HPCL desktop, standard export and native Windows launch plan (HPCLD03)"
+  ],
   "deferred": [
-    "3.17.3 reviewed as migration target only. The win-core adaptations are not on main.",
-    "GameInstance, repository and loader API migration",
-    "WebURL and DownloadCandidates migration",
-    "Microsoft and external authentication integration",
-    "UI, brand and update provider are intentionally local"
+    "保留 HPCL 的界面、主题、动画、品牌、更新渠道与账户配置。",
+    "Windows 兼容模式只运行游戏 Java，保留独立运行时探测，不携带桌面账户、代理凭据或启动器插件。"
   ],
   "custom": [
     "HMCL/src/",
@@ -21,6 +23,7 @@
     "HMCLCore/src/main/java/org/jackhuang/hmcl/launch/",
     "HMCLCore/src/main/java/org/jackhuang/hmcl/modpack/",
     "HMCLCore/src/main/java/org/jackhuang/hmcl/java/",
-    "config/instance/"
+    "config/instance/",
+    "HMCLCore/src/main/java/org/jackhuang/hmcl/game/JavaVersionConstraint.java"
   ]
 }

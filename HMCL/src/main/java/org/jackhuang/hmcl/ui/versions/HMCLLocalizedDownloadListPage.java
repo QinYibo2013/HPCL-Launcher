@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 package org.jackhuang.hmcl.ui.versions;
+import org.jackhuang.hmcl.addon.RemoteAddon;
 
 import org.jackhuang.hmcl.game.LocalizedRemoteAddonRepository;
 import org.jackhuang.hmcl.addon.RemoteAddonRepository;
@@ -31,41 +32,41 @@ import static org.jackhuang.hmcl.util.logging.Logger.LOG;
 
 public final class HMCLLocalizedDownloadListPage extends DownloadListPage {
     public static DownloadListPage ofMod(DownloadPage.DownloadCallback callback, boolean versionSelection) {
-        return new HMCLLocalizedDownloadListPage(callback, versionSelection, RemoteAddonRepository.Type.MOD, CurseForgeRemoteAddonRepository.MODS, ModrinthRemoteAddonRepository.MODS);
+        return new HMCLLocalizedDownloadListPage(callback, versionSelection, RemoteAddon.Type.MOD, CurseForgeRemoteAddonRepository.getInstance(), ModrinthRemoteAddonRepository.getInstance());
     }
 
     public static DownloadListPage ofCurseForgeMod(DownloadPage.DownloadCallback callback, boolean versionSelection) {
-        return new HMCLLocalizedDownloadListPage(callback, versionSelection, RemoteAddonRepository.Type.MOD, CurseForgeRemoteAddonRepository.MODS, null);
+        return new HMCLLocalizedDownloadListPage(callback, versionSelection, RemoteAddon.Type.MOD, CurseForgeRemoteAddonRepository.getInstance(), null);
     }
 
     public static DownloadListPage ofModrinthMod(DownloadPage.DownloadCallback callback, boolean versionSelection) {
-        return new HMCLLocalizedDownloadListPage(callback, versionSelection, RemoteAddonRepository.Type.MOD, null, ModrinthRemoteAddonRepository.MODS);
+        return new HMCLLocalizedDownloadListPage(callback, versionSelection, RemoteAddon.Type.MOD, null, ModrinthRemoteAddonRepository.getInstance());
     }
 
     public static DownloadListPage ofModPack(DownloadPage.DownloadCallback callback, boolean versionSelection) {
-        return new HMCLLocalizedDownloadListPage(callback, versionSelection, RemoteAddonRepository.Type.MODPACK, CurseForgeRemoteAddonRepository.MODPACKS, ModrinthRemoteAddonRepository.MODPACKS);
+        return new HMCLLocalizedDownloadListPage(callback, versionSelection, RemoteAddon.Type.MODPACK, CurseForgeRemoteAddonRepository.getInstance(), ModrinthRemoteAddonRepository.getInstance());
     }
 
     public static DownloadListPage ofResourcePack(DownloadPage.DownloadCallback callback, boolean versionSelection) {
-        return new HMCLLocalizedDownloadListPage(callback, versionSelection, RemoteAddonRepository.Type.RESOURCE_PACK, CurseForgeRemoteAddonRepository.RESOURCE_PACKS, ModrinthRemoteAddonRepository.RESOURCE_PACKS);
+        return new HMCLLocalizedDownloadListPage(callback, versionSelection, RemoteAddon.Type.RESOURCE_PACK, CurseForgeRemoteAddonRepository.getInstance(), ModrinthRemoteAddonRepository.getInstance());
     }
 
     public static DownloadListPage ofCurseForgeResourcePack(DownloadPage.DownloadCallback callback, boolean versionSelection) {
-        return new HMCLLocalizedDownloadListPage(callback, versionSelection, RemoteAddonRepository.Type.RESOURCE_PACK, CurseForgeRemoteAddonRepository.RESOURCE_PACKS, null);
+        return new HMCLLocalizedDownloadListPage(callback, versionSelection, RemoteAddon.Type.RESOURCE_PACK, CurseForgeRemoteAddonRepository.getInstance(), null);
     }
 
     public static DownloadListPage ofModrinthResourcePack(DownloadPage.DownloadCallback callback, boolean versionSelection) {
-        return new HMCLLocalizedDownloadListPage(callback, versionSelection, RemoteAddonRepository.Type.RESOURCE_PACK, null, ModrinthRemoteAddonRepository.RESOURCE_PACKS);
+        return new HMCLLocalizedDownloadListPage(callback, versionSelection, RemoteAddon.Type.RESOURCE_PACK, null, ModrinthRemoteAddonRepository.getInstance());
     }
 
     public static DownloadListPage ofShaderPack(DownloadPage.DownloadCallback callback, boolean versionSelection) {
-        var page = new HMCLLocalizedDownloadListPage(callback, versionSelection, RemoteAddonRepository.Type.SHADER_PACK, CurseForgeRemoteAddonRepository.SHADERS, ModrinthRemoteAddonRepository.SHADER_PACKS);
+        var page = new HMCLLocalizedDownloadListPage(callback, versionSelection, RemoteAddon.Type.SHADER_PACK, CurseForgeRemoteAddonRepository.getInstance(), ModrinthRemoteAddonRepository.getInstance());
         page.supportChinese.set(false);
         return page;
     }
 
-    private HMCLLocalizedDownloadListPage(DownloadPage.DownloadCallback callback, boolean versionSelection, RemoteAddonRepository.Type type, CurseForgeRemoteAddonRepository curseForge, ModrinthRemoteAddonRepository modrinth) {
-        super(null, callback, versionSelection);
+    private HMCLLocalizedDownloadListPage(DownloadPage.DownloadCallback callback, boolean versionSelection, RemoteAddon.Type type, CurseForgeRemoteAddonRepository curseForge, ModrinthRemoteAddonRepository modrinth) {
+        super(type, null, callback, versionSelection);
 
         repository = new Repository(type, curseForge, modrinth);
 
@@ -73,7 +74,7 @@ public final class HMCLLocalizedDownloadListPage extends DownloadListPage {
 
         boolean supportedCurseForge = CurseForgeRemoteAddonRepository.isAvailable() && curseForge != null;
 
-        downloadSources.setAll("addon.modrinth");
+        if (modrinth != null) downloadSources.setAll("addon.modrinth");
         if (supportedCurseForge) {
             downloadSources.add("addon.curseforge");
         }
@@ -98,11 +99,11 @@ public final class HMCLLocalizedDownloadListPage extends DownloadListPage {
     }
 
     private class Repository extends LocalizedRemoteAddonRepository {
-        private final RemoteAddonRepository.Type type;
+        private final RemoteAddon.Type type;
         private final CurseForgeRemoteAddonRepository curseForge;
         private final ModrinthRemoteAddonRepository modrinth;
 
-        public Repository(Type type, CurseForgeRemoteAddonRepository curseForge, ModrinthRemoteAddonRepository modrinth) {
+        public Repository(RemoteAddon.Type type, CurseForgeRemoteAddonRepository curseForge, ModrinthRemoteAddonRepository modrinth) {
             this.type = type;
             this.curseForge = curseForge;
             this.modrinth = modrinth;
@@ -117,19 +118,7 @@ public final class HMCLLocalizedDownloadListPage extends DownloadListPage {
             }
         }
 
-        @Override
-        protected SortType getBackedRemoteModRepositorySortOrder() {
-            if ("addon.modrinth".equals(downloadSource.get())) {
-                return SortType.NAME;
-            } else {
-                return SortType.POPULARITY;
-            }
-        }
 
-        @Override
-        public Type getType() {
-            return type;
-        }
     }
 
     @Override

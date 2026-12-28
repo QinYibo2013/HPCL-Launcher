@@ -18,7 +18,11 @@
 package org.jackhuang.hmcl.ui;
 
 import org.jackhuang.hmcl.JavaFXLauncher;
-import org.jackhuang.hmcl.game.ClassicVersion;
+import org.jackhuang.hmcl.game.HMCLGameRepository;
+import org.jackhuang.hmcl.game.GameInstanceID;
+import org.jackhuang.hmcl.setting.GameDirectory;
+import org.jackhuang.hmcl.setting.GameDirectoryID;
+import org.jackhuang.hmcl.util.PortablePath;
 import org.jackhuang.hmcl.game.LaunchOptions;
 import org.jackhuang.hmcl.java.JavaInfo;
 import org.jackhuang.hmcl.game.Log;
@@ -47,12 +51,17 @@ public class GameCrashWindowTest {
 
         String logs = Files.readString(new File("../HMCLCore/src/test/resources/logs/too_old_java.txt").toPath());
 
+        Path base = Files.createTempDirectory("crash-window");
+        Files.writeString(Files.createDirectories(base.resolve("versions/fixture")).resolve("fixture.json"),
+                "{\"id\":\"fixture\",\"mainClass\":\"sample.Test\"}");
+        var repository = new HMCLGameRepository(new GameDirectory(GameDirectoryID.generate(), null, PortablePath.of(base.toString())));
+        repository.refresh();
         CountDownLatch latch = new CountDownLatch(1);
         FXUtils.runInFX(() -> {
             Path workingPath = Path.of(System.getProperty("user.dir"));
 
-            GameCrashWindow window = new GameCrashWindow(process, ProcessListener.ExitType.APPLICATION_ERROR, null,
-                    new ClassicVersion(),
+            GameCrashWindow window = new GameCrashWindow(process, ProcessListener.ExitType.APPLICATION_ERROR,
+                    repository.getInstance(new GameInstanceID("fixture")),
                     new LaunchOptions.Builder()
                             .setJava(new JavaRuntime(workingPath, new JavaInfo(Platform.SYSTEM_PLATFORM, "16", null), false, false))
                             .setGameDir(workingPath)

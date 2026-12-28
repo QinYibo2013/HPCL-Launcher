@@ -130,14 +130,18 @@ inline void safePath(const S& path){
 struct Entry { S name; U64 offset,size; Hash digest; };
 struct Package {
     S exe,title,game,loader,root,policy,jvmArgs,gameArgs;
-    S mainClass,version,assetIndex;
+    S mainClass,version,assetIndex,releaseType,launcherVersion;
     std::vector<S> jvm,arguments,classpath;
+    std::vector<S> tuning[6];
     S gameDir() const {return portable?parent(exe)+L"\\.minecraft":root+L"\\game";}
     S location(const S& name) const {
         return name.rfind(L"game\\",0)==0?gameDir()+L"\\"+name.substr(5):root+L"\\"+name;
     }
     bool portable=false;
-    int minimum=0;
+    int minimum=0,maximum=255;
+    S javaRequirement() const {
+        return minimum==maximum ? L"Java "+std::to_wstring(minimum) : L"Java ≥ "+std::to_wstring(minimum);
+    }
     std::vector<Entry> entries;
     Handle file;
     Package(const S& path):exe(path),file(openFile(path)){
@@ -145,13 +149,13 @@ struct Package {
         if(end<48)fail(L"文件不完整");
         Bytes trailer(48);seek(file,end-48);readAll(file,trailer.data(),48);
         Cursor footer{trailer};auto expected=footer.digest();auto bytes=footer.number(8);
-        if(memcmp(footer.take(8),"HPCLD02!",8)||bytes>16*1024*1024||bytes>end-48)fail(L"无法识别实例清单");
+        if(memcmp(footer.take(8),"HPCLD03!",8)||bytes>16*1024*1024||bytes>end-48)fail(L"无法识别实例清单");
         U64 start=end-48-bytes;
         Bytes table(bytes);seek(file,start);readAll(file,table.data(),DWORD(bytes));
         Sha hash;hash.feed(table.data(),DWORD(bytes));
         if(hash.finish()!=expected)fail(L"安装包清单损坏");
         Cursor c{table};title=c.text();game=c.text();loader=c.text();policy=c.text();
-        mainClass=c.text();version=c.text();assetIndex=c.text();
+        mainClass=c.text();version=c.text();assetIndex=c.text();releaseType=c.text();launcherVersion=c.text();
         if(mainClass.find_first_not_of(L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.$")!=S::npos||
            mainClass.rfind(L"org.jackhuang.hmcl.",0)==0||mainClass.rfind(L"javafx.",0)==0)
             fail(L"游戏主类无效");
@@ -160,14 +164,15 @@ struct Package {
             while(count--)values.push_back(c.text());
         };
         strings(jvm);strings(arguments);strings(classpath);
+        for(auto& flags:tuning)strings(flags);
         for(auto& item:classpath){
             safePath(item);
             if((item!=L"client.jar"&&item.rfind(L"libraries/",0)!=0)||item.find(L';')!=S::npos)fail(L"类路径无效");
         }
         auto flag=c.number();if(flag>1)fail(L"存档标志无效");
-        portable=flag==1;minimum=int(c.number());
+        portable=flag==1;minimum=int(c.number());maximum=int(c.number());
         U64 count=c.number(),offset=c.number(8);
-        if(count>120000||count<2||offset<1024||offset>start||minimum<1||minimum>255||
+        if(count>120000||count<2||offset<1024||offset>start||minimum<1||minimum>maximum||maximum>255||
             (policy!=L"local"&&policy!=L"ask"&&policy!=L"bundled"))fail(L"安装包参数异常");
         std::set<S> names;
         for(U64 i=0;i<count;i++){

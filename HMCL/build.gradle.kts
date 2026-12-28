@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import org.jackhuang.hmcl.gradle.TerracottaConfigUpgradeTask
 import org.jackhuang.hmcl.gradle.ci.GitHubActionUtils
 import org.jackhuang.hmcl.gradle.ci.JenkinsUtils
@@ -167,7 +168,14 @@ tasks.compileJava {
     options.compilerArgs.addAll(addOpens.map { "--add-exports=$it=ALL-UNNAMED" })
 }
 
+val coreMetadata = JsonSlurper().parseText(providers.fileContents(
+    rootProject.layout.projectDirectory.file("config/hmcl-core.json")
+).asText.get()) as Map<*, *>
+
 val hmclProperties = buildList {
+    add("hpcl.core.version" to (coreMetadata["version"] as String))
+    add("hpcl.core.sha" to (coreMetadata["baselineSha"] as String))
+    add("hpcl.core.date" to (coreMetadata["syncedAt"] as String))
     add("hmcl.version" to project.version.toString())
     add("hmcl.add-opens" to addOpens.joinToString(" "))
     System.getenv("GITHUB_SHA")?.let {
@@ -273,6 +281,7 @@ val generateWindowAssets by tasks.registering(Exec::class) {
 }
 
 tasks.processResources {
+    from(rootProject.file("docs/HMCL-LICENSE.txt")) { into("META-INF") }
     dependsOn(generateWindowAssets)
     from(windowAssets.map { it.dir("window") }) { into("assets/img/window") }
     from(rootProject.file("config/launcher/HPCL.ico")) {

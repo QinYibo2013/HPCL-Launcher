@@ -51,7 +51,8 @@ public abstract class RemoteImageLoader {
 
     @FXThread
     public void load(@NotNull WritableValue<Image> writableValue, String url) {
-        URI uri = NetworkUtils.toURIOrNull(url);
+        var parsed = NetworkUtils.toWebURLOrNull(url);
+        URI uri = parsed == null ? null : URI.create(parsed.href());
         if (uri == null) {
             reverseLookup.remove(writableValue);
             writableValue.setValue(getPlaceholder());
@@ -85,7 +86,7 @@ public abstract class RemoteImageLoader {
             }
         }
 
-        createLoadTask(downloadProvider.injectURLWithCandidates(url)).whenComplete(Schedulers.javafx(), (result, exception) -> {
+        createLoadTask(downloadProvider.getDownloadCandidates(url).getCandidates().stream().map(c -> URI.create(c.displayUrl())).toList()).whenComplete(Schedulers.javafx(), (result, exception) -> {
             Image image;
             if (exception == null) {
                 image = result;

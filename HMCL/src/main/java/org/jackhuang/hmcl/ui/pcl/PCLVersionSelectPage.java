@@ -30,7 +30,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
-import org.jackhuang.hmcl.game.Version;
+import org.jackhuang.hmcl.game.GameInstanceManifest;
 import org.jackhuang.hmcl.setting.GameDirectoryManager;
 import org.jackhuang.hmcl.ui.Controllers;
 import org.jackhuang.hmcl.ui.SVG;
@@ -119,22 +119,22 @@ public final class PCLVersionSelectPage extends StackPane implements DecoratorPa
         wait.setOnFinished(e -> {
             List<Node> cards = new ArrayList<>();
             try {
-                var versions = GameDirectoryManager.getSelectedRepository().getVersions();
-                String selected = GameDirectoryManager.getSelectedRepository().getSelectedInstance();
+                var versions = GameDirectoryManager.getSelectedRepository().getSnapshot().getInstanceManifests();
+                String selected = GameDirectoryManager.getSelectedRepository().selectedId();
                 List<String> visibleIds = new ArrayList<>();
-                for (Version v : versions) {
+                for (GameInstanceManifest v : versions) {
                     if (v.isHidden()) continue;
-                    visibleIds.add(v.getId());
-                    VBox card = cardCache.get(v.getId());
+                    visibleIds.add(v.id().id());
+                    VBox card = cardCache.get(v.id().id());
                     if (card == null) {
                         card = versionCard(v, false);
-                        cardCache.put(v.getId(), card);
+                        cardCache.put(v.id().id(), card);
                     }
                     cards.add(card);
                     // Only the selection badge changes between refreshes.
                     Object badge = card.getProperties().get("hpcl.version.badge");
                     if (badge instanceof Label label) {
-                        boolean isSelected = v.getId().equals(selected);
+                        boolean isSelected = v.id().id().equals(selected);
                         label.setText(isSelected ? "当前版本" : "选择");
                         label.getStyleClass().removeAll("hpcl-hub-badge", "hpcl-hub-link");
                         label.getStyleClass().add(isSelected ? "hpcl-hub-badge" : "hpcl-hub-link");
@@ -155,7 +155,7 @@ public final class PCLVersionSelectPage extends StackPane implements DecoratorPa
         wait.play();
     }
 
-    private static VBox versionCard(Version version, boolean selected) {
+    private static VBox versionCard(GameInstanceManifest version, boolean selected) {
         VBox card = new VBox(6);
         card.getStyleClass().addAll("hpcl-flow-card", "hpcl-version-card");
         card.setPadding(new Insets(12, 16, 13, 16));
@@ -165,9 +165,9 @@ public final class PCLVersionSelectPage extends StackPane implements DecoratorPa
         StackPane iconBox = new StackPane(icon);
         iconBox.getStyleClass().add("hpcl-version-icon-box");
 
-        Label name = new Label(version.getId());
+        Label name = new Label(version.id().id());
         name.getStyleClass().add("hpcl-version-name");
-        String v = version.getVersion();
+        String v = GameDirectoryManager.getSelectedRepository().getGameVersion(version).orElse(null);
         Label detail = new Label(v == null || v.isEmpty() ? "本地版本" : v);
         detail.getStyleClass().add("hpcl-hub-muted");
 
@@ -185,8 +185,8 @@ public final class PCLVersionSelectPage extends StackPane implements DecoratorPa
         card.getChildren().setAll(row);
         card.getProperties().put("hpcl.version.badge", badge);
         card.setOnMouseClicked(e -> {
-            GameDirectoryManager.setSelectedInstance(version.getId());
-            Controllers.getRootPage().getMainPage().setCurrentGame(version.getId());
+            GameDirectoryManager.getSelectedRepository().selectId(version.id().id());
+            Controllers.getRootPage().getMainPage().setCurrentGame(version.id().id());
         });
         PCLTheme.attachPCLButtonPress(card);
         return card;

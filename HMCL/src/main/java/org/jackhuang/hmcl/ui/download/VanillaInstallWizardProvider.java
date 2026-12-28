@@ -16,12 +16,15 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 package org.jackhuang.hmcl.ui.download;
+import org.jackhuang.hmcl.game.GameInstanceID;
+import org.jackhuang.hmcl.game.GameComponentType;
+import org.jackhuang.hmcl.game.HMCLDependencyManager;
 
 import javafx.scene.Node;
-import org.jackhuang.hmcl.download.DefaultDependencyManager;
+
 import org.jackhuang.hmcl.download.DownloadProvider;
 import org.jackhuang.hmcl.download.GameBuilder;
-import org.jackhuang.hmcl.download.RemoteVersion;
+import org.jackhuang.hmcl.download.ComponentRemoteVersion;
 import org.jackhuang.hmcl.game.HMCLGameRepository;
 import org.jackhuang.hmcl.setting.DownloadProviders;
 import org.jackhuang.hmcl.task.Schedulers;
@@ -34,7 +37,7 @@ import static org.jackhuang.hmcl.util.i18n.I18n.i18n;
 
 public final class VanillaInstallWizardProvider implements WizardProvider {
     private final HMCLGameRepository repository;
-    private final DefaultDependencyManager dependencyManager;
+    private final HMCLDependencyManager dependencyManager;
     private final DownloadProvider downloadProvider;
 
     public VanillaInstallWizardProvider(HMCLGameRepository repository) {
@@ -49,24 +52,25 @@ public final class VanillaInstallWizardProvider implements WizardProvider {
         settings.put(ModpackPage.REPOSITORY, repository);
     }
 
-    private Task<Void> finishVersionDownloadingAsync(SettingsMap settings) {
-        GameBuilder builder = dependencyManager.gameBuilder();
-
-        String name = (String) settings.get("name");
-        builder.name(name);
-        builder.gameVersion(((RemoteVersion) settings.get("game")).getGameVersion());
-
-        settings.asStringMap().forEach((key, value) -> {
-            if (!"game".equals(key) && value instanceof RemoteVersion remoteVersion)
-                builder.version(remoteVersion);
+    private Task<?> finishVersionDownloadingAsync(SettingsMap settings) {
+        var id = new GameInstanceID((String) settings.get("name"));
+        var game = (ComponentRemoteVersion) settings.get("game");
+        boolean modded = GameComponentType.MOD_LOADERS.stream()
+                .anyMatch(type -> settings.get(type.getPatchId()) instanceof ComponentRemoteVersion);
+        return Task.composeAsync(() -> {
+            try (var builder = dependencyManager.newGameBuilder(id)) {
+                builder.component(GameComponentType.GAME, game.getGameVersion().toString());
+                settings.asStringMap().forEach((key, value) -> {
+                    if (!"game".equals(key) && value instanceof ComponentRemoteVersion component)
+                        builder.component(component);
+                });
+                if (repository.shouldIsolateNewInstance(modded)) builder.enableIsolation();
+                return builder.buildAsync().thenRunAsync(Schedulers.javafx(), () ->
+                        repository.setSelectedInstance(repository.getInstance(id)));
+            }
         });
-
-        repository.applyDefaultIsolationSettingForNewInstance(name, settings.isInstallingModdedVersion());
-        return builder.buildAsync().whenComplete(any -> {
-            repository.refreshVersions();
-        })
-                .thenRunAsync(Schedulers.javafx(), () -> repository.setSelectedInstance(name));
     }
+
 
     @Override
     public Object finish(SettingsMap settings) {
@@ -83,7 +87,7 @@ public final class VanillaInstallWizardProvider implements WizardProvider {
         switch (step) {
             case 0:
                 return new VersionsPage(controller, i18n("install.installer.choose", i18n("install.installer.game")), "", downloadProvider, "game",
-                        () -> controller.onNext(new InstallersPage(controller, repository, ((RemoteVersion) controller.getSettings().get("game")).getGameVersion(), downloadProvider)));
+                        () -> controller.onNext(new InstallersPage(controller, repository, ((ComponentRemoteVersion) controller.getSettings().get("game")).getGameVersion().toString(), downloadProvider)));
             default:
                 throw new IllegalStateException("error step " + step + ", settings: " + settings + ", pages: " + controller.getPages());
         }

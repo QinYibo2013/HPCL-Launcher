@@ -69,7 +69,7 @@ public final class GameListCell extends ListCell<GameListItem> {
                         fireEvent(new ActionEvent());
                         GameListItem item = GameListCell.this.getItem();
                         if (item != null) {
-                            item.getRepository().setSelectedInstance(item.getId());
+                            item.getRepository().selectId(item.getId());
                         }
                     }
                 }

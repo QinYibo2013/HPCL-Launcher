@@ -16,8 +16,10 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 package org.jackhuang.hmcl.modpack.multimc;
+import org.jackhuang.hmcl.game.GameInstanceID;
+import org.jackhuang.hmcl.game.GameComponentType;
 
-import org.jackhuang.hmcl.download.LibraryAnalyzer;
+import org.jackhuang.hmcl.game.GameComponentAnalyzer;
 import org.jackhuang.hmcl.game.DefaultGameRepository;
 import org.jackhuang.hmcl.modpack.ModAdviser;
 import org.jackhuang.hmcl.modpack.Modpack;
@@ -34,7 +36,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import static org.jackhuang.hmcl.download.LibraryAnalyzer.LibraryType.*;
+import static org.jackhuang.hmcl.game.GameComponentType.*;
 import static org.jackhuang.hmcl.util.logging.Logger.LOG;
 
 /**
@@ -76,17 +78,19 @@ public class MultiMCModpackExportTask extends Task<Void> {
         blackList.add(versionId + ".json");
         LOG.info("Compressing game files without some files in blacklist, including files or directories: usernamecache.json, asm, logs, backups, versions, assets, usercache.json, libraries, crash-reports, launcher_profiles.json, NVIDIA, TCNodeTracker");
         try (Zipper zip = new Zipper(output)) {
-            zip.putDirectory(repository.getRunDirectory(versionId), ".minecraft", path -> Modpack.acceptFile(path, blackList, whitelist));
+            zip.putDirectory(repository.getInstance(new GameInstanceID(versionId)).getRunDirectory(), ".minecraft", path -> Modpack.acceptFile(path, blackList, whitelist));
 
-            String gameVersion = repository.getGameVersion(versionId)
-                    .orElseThrow(() -> new IOException("Cannot parse the version of " + versionId));
-            LibraryAnalyzer analyzer = LibraryAnalyzer.analyze(repository.getResolvedPreservingPatchesVersion(versionId), gameVersion);
+            var instance = repository.getInstance(new GameInstanceID(versionId));
+            var analyzer = instance.getAnalyzer();
+            String gameVersion = instance.getVersion().toString();
+            if (instance.getVersion() == org.jackhuang.hmcl.util.versioning.GameVersionNumber.unknown())
+                throw new IOException("Cannot parse the version of " + versionId);
             List<MultiMCManifest.MultiMCManifestComponent> components = new ArrayList<>();
-            components.add(new MultiMCManifest.MultiMCManifestComponent(true, false, MultiMCComponents.getComponent(MINECRAFT), gameVersion));
+            components.add(new MultiMCManifest.MultiMCManifestComponent(true, false, MultiMCComponents.getComponent(GAME), gameVersion));
 
-            for (Map.Entry<String, LibraryAnalyzer.LibraryType> pair : MultiMCComponents.getPairs()) {
+            for (Map.Entry<String, GameComponentType> pair : MultiMCComponents.getPairs()) {
                 if (pair.getValue().isModLoader()) {
-                    analyzer.getVersion(pair.getValue()).ifPresent(
+                    java.util.Optional.ofNullable(analyzer.getVersion(pair.getValue())).ifPresent(
                             v -> components.add(new MultiMCManifest.MultiMCManifestComponent(false, false, pair.getKey(), v))
                     );
                 }

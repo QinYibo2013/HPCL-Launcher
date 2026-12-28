@@ -29,7 +29,7 @@ def write_report(lines):
             out.write(report[:100000])
 
 def classify(path, custom):
-    if '/ui/' in path or '/theme/' in path:
+    if '/ui/' in path or '/theme/' in path or '/javafx/' in path:
         return '界面，仅评估业务逻辑'
     if '/upgrade/' in path or path.endswith(('.png','.ico','.svg')) or '/branding/' in path:
         return '排除品牌、图标和更新渠道'
@@ -71,10 +71,16 @@ def main():
     git('fetch','--quiet','--no-tags',SOURCE+'.git','+refs/tags/'+tag+':refs/hmcl/stable','+refs/heads/main:refs/hmcl/dev')
     stable=git('rev-parse','refs/hmcl/stable^{commit}')
     dev=git('rev-parse','refs/hmcl/dev')
-    base=lock['reviewedSha']
+    base=lock['baselineSha']
+    if lock.get('lastSuccessfulSync') != base:
+        raise ValueError('Kernel baseline does not match successful integration')
     # Only a human-reviewed merge can advance the comparison point.
     if lock.get('candidate'):
-        base=lock['candidate']['source']
+        candidate=lock['candidate']['source']
+        if not re.fullmatch('[a-f0-9]{40}', candidate):
+            raise ValueError('Invalid previous candidate SHA')
+        git('merge-base','--is-ancestor',base,candidate)
+        base=candidate
     target=opt.commit or stable
     if not all(re.fullmatch('[a-f0-9]{40}',x) for x in (base,target)): raise ValueError('Full SHA required')
     git('merge-base','--is-ancestor',target,stable)
@@ -97,6 +103,16 @@ def main():
     for path in git('diff','--no-renames','--name-only',stable,dev).splitlines():
         lines.append('    '+classify(path,lock['custom'])+'  '+path)
     paths=git('diff','--no-renames','--name-only',base,target).splitlines()
+    affected = [p for p in paths if p.startswith(('HMCLCore/src/main/', 'HMCLBoot/src/main/'))
+                or re.search(r'/hmcl/(game|java)/|/NativePatcher[.]java$|libs[.]versions[.]toml$',p)]
+    lines += ['## EXE 启动适配检查']
+    if affected:
+        lines += [f'有 {len(affected)} 个相关文件。核对标准模式的运行时选择和整合包还原。',
+                  '核对 CompatPackage、Win32 清单、Java 上下限、类路径和加载器参数。',
+                  '若涉及协议，必须重建外壳并执行 direct.yml 中的 Windows 测试。']
+        lines.extend('    '+p for p in affected)
+    else:
+        lines += ['未发现启动相关模块变化。']
     lines+=['## 文件分类', '']
     def snapshot(rev):
         return {line.split('\t',1)[1]: line for line in git('ls-tree','-r',rev,'--','HMCLCore','HMCLBoot').splitlines() if '\t' in line}
@@ -129,7 +145,7 @@ def main():
             raise RuntimeError('Untracked path conflict: '+p)
     git('restore','--source='+target,'--staged','--worktree','--',*plan)
     unresolved=sorted(set(unresolved+lock.get('candidate',{}).get('unresolved',[]))-set(plan))
-    lock['candidate']={'source':target,'tag':tag,'date':date,'files':plan,'unresolved':unresolved}
+    lock['candidate']={'source':target,'tag':tag,'date':date,'files':plan,'unresolved':unresolved,'checkExe':bool(affected)}
     LOCK.write_text(json.dumps(lock,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     git('add','--',str(LOCK))
     if set(git('diff','--cached','--name-only').splitlines())!=set(plan+[str(LOCK)]):

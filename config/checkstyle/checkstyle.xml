@@ -143,10 +143,8 @@
         <property name="files" value=".*[\\/]org[\\/]jackhuang[\\/]hmcl[\\/]ui[\\/]game[\\/]GameSettingsPage.java"/>
     </module>
 
-    <module name="RegexpHeader">
-        <property name="headerFile" value="${licenseHeaderFile}"/>
-        <property name="charset" value="UTF-8"/>
-        <message key="header.mismatch"
-                value="Line does not match expected header line of ''{0}''. Please add the missing copyright header."/>
+    <!-- Keep both the legacy HPCL headers and 3.17.x upstream SPDX headers intact. -->
+    <module name="MultiFileRegexpHeader">
+        <property name="headerFiles" value="${licenseHeaderFile},${spdxHeaderFile}"/>
     </module>
 </module>

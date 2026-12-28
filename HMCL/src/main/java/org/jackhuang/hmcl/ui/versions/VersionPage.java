@@ -26,9 +26,6 @@ import javafx.event.EventType;
 import javafx.scene.Node;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
-import org.jackhuang.hmcl.event.EventBus;
-import org.jackhuang.hmcl.event.EventPriority;
-import org.jackhuang.hmcl.event.RefreshedVersionsEvent;
 import org.jackhuang.hmcl.game.HMCLGameRepository;
 import org.jackhuang.hmcl.setting.GameSettings;
 import org.jackhuang.hmcl.task.Schedulers;
@@ -105,7 +102,7 @@ public class VersionPage extends DecoratorAnimatedPage implements DecoratorPage 
             }
         });
 
-        listenerHolder.add(EventBus.EVENT_BUS.channel(RefreshedVersionsEvent.class).registerWeak(event -> checkSelectedVersion(), EventPriority.HIGHEST));
+        org.jackhuang.hmcl.setting.GameDirectoryManager.registerVersionsListener(repo -> checkSelectedVersion());
     }
 
     private void checkSelectedVersion() {
@@ -185,7 +182,7 @@ public class VersionPage extends DecoratorAnimatedPage implements DecoratorPage 
     }
 
     private void onBrowse(String sub) {
-        FXUtils.openFolder(getRepository().getRunDirectory(getVersion()).resolve(sub));
+        FXUtils.openFolder(getRepository().require(getVersion()).getRunDirectory().resolve(sub));
     }
 
     private void redownloadAssetIndex() {
@@ -208,7 +205,7 @@ public class VersionPage extends DecoratorAnimatedPage implements DecoratorPage 
 
         HMCLGameRepository.InstanceReference currentInstanceReference = instanceReference.get();
         Path resourcesDir = currentInstanceReference != null
-                ? getRepository().getRunDirectory(currentInstanceReference.instanceId()).resolve("resources")
+                ? getRepository().require(currentInstanceReference.instanceId()).getRunDirectory().resolve("resources")
                 : null;
 
         Task.runAsync(Schedulers.io(), () -> {

@@ -82,7 +82,7 @@ public final class TerracottaNodeList {
                                     return false;
                                 }
 
-                                return StringUtils.isBlank(node.region) || LocaleUtils.IS_CHINA_MAINLAND == "CN".equalsIgnoreCase(node.region);
+                                return StringUtils.isBlank(node.region) || "CN".equalsIgnoreCase(org.jackhuang.hmcl.util.RegionUtils.MACHINE_REGION) == "CN".equalsIgnoreCase(node.region);
                             })
                             .map(it -> URI.create(it.url()))
                             .toList();

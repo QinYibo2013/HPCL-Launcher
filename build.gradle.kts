@@ -43,10 +43,14 @@ subprojects {
     tasks.withType<Checkstyle> {
         maxHeapSize.set("2g")
 
-        setConfigProperties("licenseHeaderFile" to rootProject.rootDir.resolve("config/checkstyle/license-header.txt"))
+        setConfigProperties(
+            "licenseHeaderFile" to rootProject.file("config/checkstyle/license-header.txt"),
+            "spdxHeaderFile" to rootProject.file("config/checkstyle/license-spdx.txt")
+        )
     }
 
     configure<CheckstyleExtension> {
+        toolVersion = "10.26.1" // MultiFileRegexpHeader requires Checkstyle 10.24+
         sourceSets = setOf()
     }
 

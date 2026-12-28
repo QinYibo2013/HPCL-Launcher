@@ -16,6 +16,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 package org.jackhuang.hmcl.task;
+import org.jackhuang.hmcl.download.DownloadCandidate;
+import org.jackhuang.hmcl.download.DownloadCandidates;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -72,7 +74,7 @@ public final class FetchTaskTest {
             }
         })) {
             Path target = Files.writeString(tempDir.resolve("original.bin"), "preserved");
-            FileDownloadTask task = new FileDownloadTask(server.uri(), target);
+            FileDownloadTask task = new FileDownloadTask(candidates(server.uri(), 3), target);
             task.setCacheRepository(newRepository(tempDir));
             TaskExecutor executor = task.executor();
             executor.addTaskListener(new TaskListener() {
@@ -107,12 +109,11 @@ public final class FetchTaskTest {
 
         try (TestHttpServer server = TestHttpServer.start(exchange -> sendBytes(exchange, 200, data))) {
             FileDownloadTask task = new FileDownloadTask(
-                    server.uri(),
+                    candidates(server.uri(), 1),
                     target,
                     new FileDownloadTask.IntegrityCheck("SHA-1", "0000000000000000000000000000000000000000")
             );
             task.setCacheRepository(newRepository(tempDir));
-            task.setRetry(1);
 
             assertFalse(task.test());
             assertEquals("original", Files.readString(target, UTF_8));
@@ -147,9 +148,8 @@ public final class FetchTaskTest {
             }
         })) {
             Path target = tempDir.resolve("target.bin");
-            FileDownloadTask task = new FileDownloadTask(server.uri(), target);
+            FileDownloadTask task = new FileDownloadTask(candidates(server.uri(), 3), target);
             task.setCacheRepository(newRepository(tempDir));
-            task.setRetry(3);
 
             assertTrue(task.test(), () -> requestCount.get() + ": " + task.getException());
             assertArrayEquals(data, Files.readAllBytes(target));
@@ -187,9 +187,8 @@ public final class FetchTaskTest {
             }
         })) {
             Path target = tempDir.resolve("target.bin");
-            FileDownloadTask task = new FileDownloadTask(server.uri(), target);
+            FileDownloadTask task = new FileDownloadTask(candidates(server.uri(), 3), target);
             task.setCacheRepository(newRepository(tempDir));
-            task.setRetry(3);
 
             assertTrue(task.test(), () -> requestCount.get() + ": " + task.getException());
             assertArrayEquals(data, Files.readAllBytes(target));
@@ -234,9 +233,8 @@ public final class FetchTaskTest {
             }
         })) {
             Path target = tempDir.resolve("target.bin");
-            FileDownloadTask task = new FileDownloadTask(server.uri(), target);
+            FileDownloadTask task = new FileDownloadTask(candidates(server.uri(), 3), target);
             task.setCacheRepository(newRepository(tempDir));
-            task.setRetry(3);
 
             assertTrue(task.test(), () -> String.valueOf(task.getException()));
             assertArrayEquals(data, Files.readAllBytes(target));
@@ -278,7 +276,6 @@ public final class FetchTaskTest {
         })) {
             TextFetchTask task = new TextFetchTask(server.uri());
             task.setCacheRepository(newRepository(tempDir));
-            task.setRetry(2);
 
             assertTrue(task.test(), () -> requestCount.get() + ": " + task.getException());
             assertEquals("ok", task.getResult());
@@ -290,7 +287,7 @@ public final class FetchTaskTest {
     private static final class TextFetchTask extends FetchTask<String> {
         /// Creates a text fetch task for one URI.
         TextFetchTask(URI uri) {
-            super(List.of(uri));
+            super(candidates(uri, 2));
         }
 
         @Override
@@ -379,5 +376,8 @@ public final class FetchTaskTest {
     private interface ThrowingHttpHandler {
         /// Handles one HTTP exchange.
         void handle(HttpExchange exchange) throws IOException;
+    }
+    private static DownloadCandidates candidates(URI uri, int retry) {
+        return DownloadCandidates.of(new DownloadCandidate(org.glavo.url.WebURL.parse(uri.toString()), null, retry, null, null));
     }
 }
